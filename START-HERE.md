@@ -15,6 +15,8 @@ setup-db.cmd
 ```
 Enter your MySQL root password when asked. This uses the database `bus_seat_booking_system`. It creates missing tables/columns without deleting existing records and can be rerun. Do not run the old V1 migration or old demo_data.sql for this edition. Existing double-booked records will cause a unique-index error that must be resolved; the installer does not delete them automatically.
 
+When upgrading for booking expiry, run `setup-db.cmd` before restarting the backend. New bookings hold a seat for 15 minutes while waiting for their first payment slip. A slip accepted before the deadline keeps the seat reserved for review. Existing bookings keep their previous behavior.
+
 Equivalent command:
 ```cmd
 mysql -u root -p < "db\INSTALL_OR_UPGRADE.sql"

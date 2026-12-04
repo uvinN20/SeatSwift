@@ -11,6 +11,8 @@ import java.time.LocalTime;
 @Data
 public class PassengerBookingDto {
 
+    private java.time.Instant expiresAt;
+
     private int bookingId;
     private String bookingReference;
     private String bookingStatus;

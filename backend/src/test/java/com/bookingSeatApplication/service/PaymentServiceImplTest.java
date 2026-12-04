@@ -20,6 +20,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -31,6 +33,7 @@ class PaymentServiceImplTest {
     @Mock PaymentDao paymentDao;
     @Mock BookingDao bookingDao;
     @Mock PaymentSlipStorageService storage;
+    @Mock Clock clock;
     @InjectMocks PaymentServiceImpl service;
 
     private static final MockMultipartFile FILE =
@@ -87,6 +90,22 @@ class PaymentServiceImplTest {
         verify(paymentDao).insert(argThat(p -> p.getAmount().compareTo(new BigDecimal("1500.00")) == 0
                 && p.getPassengerId() == 10));
         verify(paymentDao).insertAudit(eq(7), eq("SUBMITTED"), isNull(), eq("PENDING_VERIFICATION"), eq("PASSENGER"), eq(10), isNull());
+    }
+
+    @Test
+    void uploadThatMissesTheDeadlineDoesNotCreatePaymentOrLeaveAFile() {
+        Instant deadline = Instant.parse("2026-10-30T04:15:00Z");
+        Booking pending = booking(1, 10, BookingStatus.PENDING_PAYMENT);
+        pending.setExpiresAt(deadline);
+        when(bookingDao.findById(1)).thenReturn(pending);
+        when(clock.instant()).thenReturn(deadline.minusMillis(10), deadline);
+        when(storage.store(FILE)).thenReturn(new StoredSlip("u.jpg", "s.jpg", "image/jpeg", 3, "a".repeat(64)));
+
+        assertThrows(ConflictException.class, () -> service.submitSlip(10, 1, "TXN-12345", FILE));
+
+        verify(bookingDao).clearDeadlineForFirstSlip(1, deadline);
+        verify(paymentDao, never()).insert(any());
+        verify(storage).deleteQuietly("u.jpg");
     }
 
     @Test

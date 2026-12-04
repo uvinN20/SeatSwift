@@ -6,8 +6,8 @@ FROM demo_schedules d JOIN schedules s USING(schedule_id) JOIN routes r USING(ro
 GROUP BY r.route_id,r.source,r.destination,s.travel_date ORDER BY s.travel_date,r.source,r.destination;
 -- Initial occupancy is 8–10 confirmed demo passengers; real reservations can raise it later.
 SELECT s.schedule_id,s.travel_date,s.departure_time,
-       SUM(b.booking_reference LIKE 'DEMO-%' AND b.booking_status<>'CANCELLED') AS demo_occupied,
-       SUM(b.booking_status<>'CANCELLED') AS total_occupied
+       SUM(b.booking_reference LIKE 'DEMO-%' AND b.booking_status IN ('PENDING_PAYMENT','CONFIRMED')) AS demo_occupied,
+       SUM(b.booking_status IN ('PENDING_PAYMENT','CONFIRMED')) AS total_occupied
 FROM demo_schedules d JOIN schedules s USING(schedule_id) JOIN bookings b USING(schedule_id)
 GROUP BY s.schedule_id,s.travel_date,s.departure_time ORDER BY s.schedule_id;
 SELECT username FROM admin_users WHERE username='uvin';

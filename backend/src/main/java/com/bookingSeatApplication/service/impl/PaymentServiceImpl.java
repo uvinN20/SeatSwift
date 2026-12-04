@@ -39,6 +39,9 @@ public class PaymentServiceImpl implements PaymentService {
     @Autowired
     private PaymentSlipStorageService storage;
 
+    @Autowired
+    private java.time.Clock clock;
+
     // ------------------------------------------------------------------ passenger
 
     @Override
@@ -60,6 +63,10 @@ public class PaymentServiceImpl implements PaymentService {
                     + " and cannot accept a payment slip");
         }
 
+        if (booking.getExpiresAt() != null && !clock.instant().isBefore(booking.getExpiresAt())) {
+            throw new ConflictException("The payment deadline has passed. Please book an available seat again.");
+        }
+
         Payment existing = paymentDao.findByBookingId(bookingId);
         if (existing != null && existing.getPaymentStatus() != PaymentStatus.REJECTED) {
             throw new ConflictException("A payment slip has already been submitted for this booking");
@@ -68,6 +75,10 @@ public class PaymentServiceImpl implements PaymentService {
         StoredSlip stored = storage.store(file); // validates type/size/content; throws IllegalArgumentException
 
         try {
+            // This write competes with expiry on the same booking row. It rolls back if saving the slip fails.
+            if (booking.getExpiresAt() != null && bookingDao.clearDeadlineForFirstSlip(bookingId, clock.instant()) == 0) {
+                throw new ConflictException("This seat is no longer held. Check your bookings before trying again.");
+            }
             Payment p = new Payment();
             p.setTransactionReference(txn);
             p.setSlipStoredName(stored.storedName());
