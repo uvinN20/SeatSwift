@@ -8,12 +8,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 @Repository
 public class OwnerDaoImpl implements OwnerDao {
     private final JdbcTemplate db;
     public OwnerDaoImpl(JdbcTemplate db) { this.db = db; }
+    private record ScheduleInterval(LocalDateTime start, int journeyDurationMinutes) {}
     private static final RowMapper<OwnerUser> USER = (r, n) -> new OwnerUser(r.getInt("owner_id"),
         r.getString("username"), r.getString("full_name"), r.getString("phone_number"),
         r.getString("password"), r.getBoolean("active"), r.getString("approval_status"));
@@ -84,7 +87,7 @@ public class OwnerDaoImpl implements OwnerDao {
         "FROM schedules s JOIN routes r ON r.route_id=s.route_id JOIN bus_owners o ON o.bus_id=s.bus_id WHERE o.owner_id=?";
     private static final RowMapper<Trip> TRIP = (r,n) -> new Trip(r.getInt("schedule_id"),r.getInt("bus_id"),
         r.getString("source"),r.getString("destination"),r.getDate("travel_date").toLocalDate(),
-        r.getTime("departure_time").toLocalTime(),r.getBigDecimal("price"),r.getInt("total_seats"),
+        r.getTime("departure_time").toLocalTime(),r.getInt("journey_duration_minutes"),r.getBigDecimal("price"),r.getInt("total_seats"),
         r.getInt("booked_seats"),r.getInt("confirmed_seats"),r.getBigDecimal("confirmed_value"),r.getBoolean("has_booking_history"));
     public List<Trip> trips(int ownerId, LocalDate date) {
         return db.query(TRIPS + " AND s.travel_date=? ORDER BY s.departure_time,s.bus_id", TRIP, ownerId, date);
@@ -108,11 +111,28 @@ public class OwnerDaoImpl implements OwnerDao {
         var routes = db.queryForList("SELECT route_id FROM buses WHERE bus_id=? FOR UPDATE", Integer.class, request.busId());
         if (routes.isEmpty() || !ownsBus(ownerId, request.busId()))
             throw new com.bookingSeatApplication.exception.NotFoundException("Assigned bus not found");
-        if (db.queryForObject("SELECT COUNT(*) FROM schedules WHERE bus_id=? AND travel_date=? AND departure_time=?", Integer.class,
-                request.busId(), request.travelDate(), request.departureTime()) > 0)
-            throw new ConflictException("This bus already has a departure at that date and time");
-        db.update("INSERT INTO schedules(route_id,bus_id,travel_date,departure_time,price) VALUES (?,?,?,?,?)",
-            routes.get(0),request.busId(),request.travelDate(),request.departureTime(),request.price());
+        if (hasScheduleOverlap(request, null))
+            throw new ConflictException("This departure overlaps another trip for this bus. Include the journey duration and 30-minute turnaround.");
+        db.update("INSERT INTO schedules(route_id,bus_id,travel_date,departure_time,journey_duration_minutes,price) VALUES (?,?,?,?,?,?)",
+            routes.get(0),request.busId(),request.travelDate(),request.departureTime(),request.journeyDurationMinutes(),request.price());
+    }
+    private boolean hasScheduleOverlap(NewTrip request, Integer excludeScheduleId) {
+        String sql = "SELECT travel_date,departure_time,journey_duration_minutes FROM schedules WHERE bus_id=? " +
+            (excludeScheduleId == null ? "" : "AND schedule_id<>? ") + "FOR UPDATE";
+        RowMapper<ScheduleInterval> mapper = (r,n) -> new ScheduleInterval(
+            LocalDateTime.of(r.getDate("travel_date").toLocalDate(), r.getTime("departure_time").toLocalTime()),
+            r.getInt("journey_duration_minutes"));
+        List<ScheduleInterval> existing = excludeScheduleId == null
+            ? db.query(sql, mapper, request.busId())
+            : db.query(sql, mapper, request.busId(), excludeScheduleId);
+        LocalDateTime candidateStart = LocalDateTime.of(request.travelDate(), request.departureTime());
+        LocalDateTime candidateEnd = candidateStart.plusMinutes(request.journeyDurationMinutes() + 30L);
+        for (ScheduleInterval interval : existing) {
+            LocalDateTime existingStart = interval.start();
+            LocalDateTime existingEnd = existingStart.plusMinutes(interval.journeyDurationMinutes() + 30L);
+            if (candidateStart.isBefore(existingEnd) && candidateEnd.isAfter(existingStart)) return true;
+        }
+        return false;
     }
     public boolean hasBookingHistory(int scheduleId) {
         return db.queryForObject("SELECT COUNT(*) FROM bookings WHERE schedule_id=?", Integer.class, scheduleId) > 0;
@@ -128,13 +148,12 @@ public class OwnerDaoImpl implements OwnerDao {
             throw new ConflictException("This departure has booking history and cannot be changed. Contact an administrator for help.");
         if (!ownsBus(ownerId, request.busId()))
             throw new com.bookingSeatApplication.exception.NotFoundException("Assigned bus not found");
-        if (db.queryForObject("SELECT COUNT(*) FROM schedules WHERE bus_id=? AND travel_date=? AND departure_time=? AND schedule_id<>?", Integer.class,
-                request.busId(), request.travelDate(), request.departureTime(), scheduleId) > 0)
-            throw new ConflictException("This bus already has a departure at that date and time");
-        int changed = db.update("UPDATE schedules SET route_id=?,bus_id=?,travel_date=?,departure_time=?,price=? " +
+        if (hasScheduleOverlap(request, scheduleId))
+            throw new ConflictException("This departure overlaps another trip for this bus. Include the journey duration and 30-minute turnaround.");
+        int changed = db.update("UPDATE schedules SET route_id=?,bus_id=?,travel_date=?,departure_time=?,journey_duration_minutes=?,price=? " +
             "WHERE schedule_id=? AND EXISTS (SELECT 1 FROM bus_owners o WHERE o.owner_id=? AND o.bus_id=schedules.bus_id) " +
             "AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.schedule_id=schedules.schedule_id)",
-            routes.get(0), request.busId(), request.travelDate(), request.departureTime(), request.price(), scheduleId, ownerId);
+            routes.get(0), request.busId(), request.travelDate(), request.departureTime(), request.journeyDurationMinutes(), request.price(), scheduleId, ownerId);
         if (changed == 0) {
             if (hasBookingHistory(scheduleId)) throw new ConflictException("This departure has booking history and cannot be changed. Contact an administrator for help.");
             throw new com.bookingSeatApplication.exception.NotFoundException("Assigned trip not found");

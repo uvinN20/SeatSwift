@@ -15,7 +15,7 @@ export interface FleetBus {
 }
 export interface OwnerTrip {
   scheduleId: number; busId: number; source: string; destination: string; travelDate: string;
-  departureTime: string; price: number; totalSeats: number; bookedSeats: number; confirmedSeats: number; confirmedValue: number; hasBookingHistory: boolean;
+  departureTime: string; journeyDurationMinutes: number; price: number; totalSeats: number; bookedSeats: number; confirmedSeats: number; confirmedValue: number; hasBookingHistory: boolean;
 }
 export interface OwnerReservation {
   bookingId: number; bookingReference: string | null; seatNumber: string; passengerName: string;
@@ -34,6 +34,6 @@ export const saveOwner = (id: number | undefined, data: OwnerInput) => id
 export const getOwnerFleet = () => api.get<Envelope<FleetBus[]>>("/owner/buses");
 export const getOwnerTrips = (date: string) => api.get<Envelope<OwnerTrip[]>>("/owner/schedules", { params: { date } });
 export const getOwnerTrip = (id: number) => api.get<Envelope<OwnerTripDetail>>(`/owner/schedules/${id}`);
-export const createOwnerTrip = (data: { busId: number; travelDate: string; departureTime: string; price: number }) => api.post("/owner/schedules", data);
-export const updateOwnerTrip = (id: number, data: { busId: number; travelDate: string; departureTime: string; price: number }) => api.put(`/owner/schedules/${id}`, data);
+export const createOwnerTrip = (data: { busId: number; travelDate: string; departureTime: string; journeyDurationMinutes: number; price: number }) => api.post("/owner/schedules", data);
+export const updateOwnerTrip = (id: number, data: { busId: number; travelDate: string; departureTime: string; journeyDurationMinutes: number; price: number }) => api.put(`/owner/schedules/${id}`, data);
 export const deleteOwnerTrip = (id: number) => api.delete(`/owner/schedules/${id}`);

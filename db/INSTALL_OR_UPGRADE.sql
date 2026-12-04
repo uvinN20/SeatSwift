@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS schedules (
     bus_id INT NOT NULL,
     travel_date DATE NOT NULL,
     departure_time TIME NOT NULL,
+    journey_duration_minutes INT NOT NULL DEFAULT 60,
     CONSTRAINT fk_schedules_route FOREIGN KEY (route_id) REFERENCES routes(route_id),
     CONSTRAINT fk_schedules_bus FOREIGN KEY (bus_id) REFERENCES buses(bus_id),
     INDEX idx_schedules_search (route_id, travel_date, departure_time)
@@ -272,3 +273,17 @@ CALL migrate_booking_expiry();
 DROP PROCEDURE migrate_booking_expiry;
 
 SELECT 'SeatSwift schema ready. Bus owners require one-time admin approval.' AS result;
+
+-- Add journey duration to legacy schedules for bus-conflict checks.
+DROP PROCEDURE IF EXISTS migrate_schedule_duration;
+DELIMITER //
+CREATE PROCEDURE migrate_schedule_duration()
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE()
+      AND table_name='schedules' AND column_name='journey_duration_minutes') THEN
+    ALTER TABLE schedules ADD COLUMN journey_duration_minutes INT NOT NULL DEFAULT 60;
+  END IF;
+END//
+DELIMITER ;
+CALL migrate_schedule_duration();
+DROP PROCEDURE migrate_schedule_duration;

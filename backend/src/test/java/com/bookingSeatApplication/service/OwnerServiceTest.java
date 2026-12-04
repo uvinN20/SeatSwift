@@ -51,8 +51,8 @@ class OwnerServiceTest {
           CREATE TABLE owner_users(owner_id INT AUTO_INCREMENT PRIMARY KEY,username VARCHAR(60) UNIQUE,full_name VARCHAR(150),phone_number VARCHAR(40),password VARCHAR(255),active BOOLEAN,approval_status VARCHAR(20) DEFAULT 'PENDING',reviewed_by INT REFERENCES admin_users(admin_id),reviewed_at TIMESTAMP,review_note VARCHAR(500),verification_details VARCHAR(1000));
           CREATE TABLE owner_approval_audit(audit_id BIGINT AUTO_INCREMENT PRIMARY KEY,owner_id INT REFERENCES owner_users(owner_id),admin_id INT REFERENCES admin_users(admin_id),decision VARCHAR(20),reason VARCHAR(500),reviewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
           CREATE TABLE bus_owners(bus_id INT PRIMARY KEY REFERENCES buses(bus_id),owner_id INT REFERENCES owner_users(owner_id));
-          CREATE TABLE schedules(schedule_id INT AUTO_INCREMENT PRIMARY KEY,route_id INT,bus_id INT,travel_date DATE,departure_time TIME,price DECIMAL(10,2));
-          INSERT INTO schedules VALUES (1,1,1,'2026-10-21','10:00:00',1000),(2,2,2,'2026-10-21','11:00:00',800);
+          CREATE TABLE schedules(schedule_id INT AUTO_INCREMENT PRIMARY KEY,route_id INT,bus_id INT,travel_date DATE,departure_time TIME,journey_duration_minutes INT NOT NULL DEFAULT 60,price DECIMAL(10,2));
+          INSERT INTO schedules VALUES (1,1,1,'2026-10-21','10:00:00',120,1000),(2,2,2,'2026-10-21','11:00:00',120,800);
           CREATE TABLE seats(seat_id INT PRIMARY KEY,bus_id INT,seat_number VARCHAR(20));
           INSERT INTO seats VALUES (1,1,'A1'),(2,1,'A2'),(3,2,'A1'),(4,2,'A2');
           CREATE TABLE bookings(booking_id INT PRIMARY KEY,schedule_id INT,seat_id INT,passenger_name VARCHAR(150),phone_number VARCHAR(40),booking_reference VARCHAR(40),booking_status VARCHAR(20),amount DECIMAL(10,2));
@@ -62,7 +62,7 @@ class OwnerServiceTest {
     }
     @AfterEach void close() { ctx.close(); }
     AccountRequest account(String username,List<Integer> ids) { return new AccountRequest(username,"Test Owner","0771234567","Owner12345",true,ids); }
-    NewTrip trip(int bus,String time) { return new NewTrip(bus,day,LocalTime.parse(time),new BigDecimal("1200.50")); }
+    NewTrip trip(int bus,String time) { return new NewTrip(bus,day,LocalTime.parse(time),120,new BigDecimal("1200.50")); }
     @Test void scopesFleetTripsSeatsAndPassengerDetails() {
         int one=service.save(null,account("ownerone",List.of(1)));
         int two=service.save(null,account("ownertwo",List.of(2)));
@@ -80,23 +80,33 @@ class OwnerServiceTest {
         assertThrows(NotFoundException.class,()->service.createTrip(one,trip(2,"13:00")));
     }
     @Test void departuresEnforceOneHourBoundaryOwnershipAndDuplicateTime() {
-        int owner=service.save(null,account("ownerone",List.of(1)));
-        assertThrows(IllegalArgumentException.class,()->service.createTrip(owner,trip(1,"08:59:59")));
-        service.createTrip(owner,trip(1,"09:00"));
-        assertEquals(2,service.trips(owner,day).size());
-        assertThrows(ConflictException.class,()->service.createTrip(owner,trip(1,"09:00")));
+        int owner=service.save(null,account("ownerone",List.of(3)));
+        assertThrows(IllegalArgumentException.class,()->service.createTrip(owner,trip(3,"08:59:59")));
+        service.createTrip(owner,trip(3,"09:00"));
+        assertEquals(1,service.trips(owner,day).size());
+        assertThrows(ConflictException.class,()->service.createTrip(owner,trip(3,"09:00")));
         assertEquals(1,db.queryForObject("SELECT route_id FROM schedules WHERE departure_time='09:00:00'",Integer.class));
-        assertThrows(IllegalArgumentException.class,()->service.createTrip(owner,new NewTrip(1,day,LocalTime.NOON,new BigDecimal("0"))));
+        assertThrows(IllegalArgumentException.class,()->service.createTrip(owner,new NewTrip(1,day,LocalTime.NOON,120,new BigDecimal("0"))));
     }
+    @Test void rejectsTripsThatOverlapOrViolateTurnaroundAndAllowsAdjacentTrips() {
+        int owner=service.save(null,account("ownerone",List.of(3)));
+        service.createTrip(owner, new NewTrip(3,day,LocalTime.parse("09:00"),120,new BigDecimal("1000")));
+        assertThrows(ConflictException.class, () -> service.createTrip(owner,
+            new NewTrip(3,day,LocalTime.parse("10:00"),60,new BigDecimal("900"))));
+        assertThrows(ConflictException.class, () -> service.createTrip(owner,
+            new NewTrip(3,day,LocalTime.parse("11:29"),30,new BigDecimal("900"))));
+        service.createTrip(owner, new NewTrip(3,day,LocalTime.parse("11:30"),60,new BigDecimal("900")));
+    }
+
     @Test void ownerCanUpdateAndDeleteOnlyUnbookedAssignedDepartures() {
         int owner=service.save(null,account("ownerone",List.of(1)));
         service.createTrip(owner,trip(1,"13:00"));
         int id=db.queryForObject("SELECT MAX(schedule_id) FROM schedules",Integer.class);
-        service.updateTrip(owner,id,new NewTrip(1,day,LocalTime.parse("14:30"),new BigDecimal("1350.00")));
+        service.updateTrip(owner,id,new NewTrip(1,day,LocalTime.parse("14:30"),120,new BigDecimal("1350.00")));
         assertFalse(service.detail(owner,id).trip().hasBookingHistory());
         assertEquals(LocalTime.parse("14:30"),db.queryForObject("SELECT departure_time FROM schedules WHERE schedule_id=?",LocalTime.class,id));
         assertEquals(0,new BigDecimal("1350.00").compareTo(db.queryForObject("SELECT price FROM schedules WHERE schedule_id=?",BigDecimal.class,id)));
-        assertThrows(NotFoundException.class,()->service.updateTrip(owner,id,new NewTrip(2,day,LocalTime.NOON,new BigDecimal("1000"))));
+        assertThrows(NotFoundException.class,()->service.updateTrip(owner,id,new NewTrip(2,day,LocalTime.NOON,120,new BigDecimal("1000"))));
         service.deleteTrip(owner,id);
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM schedules WHERE schedule_id=?",Integer.class,id));
         assertThrows(NotFoundException.class,()->service.deleteTrip(owner,id));
@@ -104,7 +114,7 @@ class OwnerServiceTest {
     @Test void bookingHistoryLocksDepartureUpdatesAndDeletion() {
         int owner=service.save(null,account("ownerone",List.of(1)));
         assertTrue(dao.hasBookingHistory(1));
-        assertThrows(ConflictException.class,()->service.updateTrip(owner,1,new NewTrip(1,day,LocalTime.parse("12:00"),new BigDecimal("1500"))));
+        assertThrows(ConflictException.class,()->service.updateTrip(owner,1,new NewTrip(1,day,LocalTime.parse("12:00"),120,new BigDecimal("1500"))));
         assertThrows(ConflictException.class,()->service.deleteTrip(owner,1));
         assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM bookings WHERE schedule_id=1",Integer.class));
         assertEquals(LocalTime.parse("10:00"),db.queryForObject("SELECT departure_time FROM schedules WHERE schedule_id=1",LocalTime.class));
