@@ -59,6 +59,7 @@ const AdminReservations = () => {
             { value: "PENDING_PAYMENT", label: "Awaiting Payment" },
             { value: "CONFIRMED", label: "Booking Confirmed" },
             { value: "CANCELLED", label: "Booking Cancelled" },
+            { value: "EXPIRED", label: "Expired" },
           ]}
         />
       </div>

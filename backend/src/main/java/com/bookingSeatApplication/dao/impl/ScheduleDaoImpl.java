@@ -67,7 +67,7 @@ public class ScheduleDaoImpl implements ScheduleDao {
     private static final String SEARCH =
             "SELECT s.schedule_id, s.route_id, r.source, r.destination, s.bus_id, s.travel_date, s.departure_time, s.price, " +
             "(SELECT COUNT(*) FROM seats st WHERE st.bus_id = s.bus_id) AS total_seats, " +
-            "(SELECT COUNT(*) FROM bookings b WHERE b.schedule_id = s.schedule_id AND b.booking_status <> 'CANCELLED') AS booked_seats " +
+            "(SELECT COUNT(*) FROM bookings b WHERE b.schedule_id = s.schedule_id AND b.booking_status IN ('PENDING_PAYMENT','CONFIRMED')) AS booked_seats " +
             "FROM schedules s JOIN routes r ON r.route_id = s.route_id " +
             "WHERE r.source = ? AND r.destination = ? AND s.travel_date = ? AND s.price > 0 " +
             "ORDER BY s.departure_time";

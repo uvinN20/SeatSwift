@@ -77,7 +77,7 @@ public class OwnerDaoImpl implements OwnerDao {
     }
     private static final String TRIPS = "SELECT s.*,r.source,r.destination," +
         "(SELECT COUNT(*) FROM seats st WHERE st.bus_id=s.bus_id) total_seats," +
-        "(SELECT COUNT(*) FROM bookings b WHERE b.schedule_id=s.schedule_id AND b.booking_status<>'CANCELLED') booked_seats," +
+        "(SELECT COUNT(*) FROM bookings b WHERE b.schedule_id=s.schedule_id AND b.booking_status IN ('PENDING_PAYMENT','CONFIRMED')) booked_seats," +
         "(SELECT COUNT(*) FROM bookings b WHERE b.schedule_id=s.schedule_id AND b.booking_status='CONFIRMED') confirmed_seats," +
         "(SELECT COALESCE(SUM(b.amount),0) FROM bookings b WHERE b.schedule_id=s.schedule_id AND b.booking_status='CONFIRMED') confirmed_value," +
         "(SELECT COUNT(*) FROM bookings b WHERE b.schedule_id=s.schedule_id)>0 has_booking_history " +

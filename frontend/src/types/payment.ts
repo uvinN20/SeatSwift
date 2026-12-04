@@ -13,7 +13,7 @@ export interface Paged<T> {
   totalPages: number;
 }
 
-export type BookingStatus = "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED";
+export type BookingStatus = "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
 export type PaymentStatus =
   | "NOT_SUBMITTED"
   | "PENDING_VERIFICATION"
@@ -39,6 +39,7 @@ export interface PassengerBooking {
   slipUploadedAt: string | null;
   rejectionReason: string | null;
   canUploadSlip: boolean;
+  expiresAt: string | null;
 }
 
 export interface PaymentDetail {

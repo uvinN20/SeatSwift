@@ -339,7 +339,7 @@ const BookingFlowPage = () => {
                   </div>
                 </div>
               ))}
-              <Alert type="info" showIcon title="Your seats are held until payment is verified" description="Reserving takes the seats off sale for other passengers. Upload your payment slip on the next step." />
+              <Alert type="info" showIcon title="You have 15 minutes to upload your payment slip" description="Upload your slip on the next step to keep the seats reserved while the administrator reviews it." />
               <div className="sb-step-actions">
                 <Button onClick={() => setStep("seats")} disabled={creating}>Back to seats</Button>
               </div>
@@ -380,7 +380,7 @@ const BookingFlowPage = () => {
                 <Button onClick={() => navigate(ROUTES.PASSENGER_BOOKINGS)} disabled={uploading}>Pay later</Button>
                 <Button type="primary" size="large" disabled={!file} loading={uploading} onClick={() => void submitSlip()}>Submit payment slip</Button>
               </div>
-              <p className="sb-muted" style={{ fontSize: "0.85rem" }}>“Pay later” keeps your seats held; you can upload the slip from My Bookings.</p>
+              <p className="sb-muted" style={{ fontSize: "0.85rem" }}>If you choose “Pay later”, upload the slip from My Bookings before the 15-minute hold ends.</p>
             </>
           )}
 

@@ -46,7 +46,7 @@ public class SeatDaoImpl implements SeatDao {
             "FROM schedules s " +
             "JOIN seats st ON st.bus_id = s.bus_id " +
             "LEFT JOIN bookings b ON b.schedule_id = s.schedule_id AND b.seat_id = st.seat_id " +
-            "AND b.booking_status <> 'CANCELLED' " +
+            "AND b.booking_status IN ('PENDING_PAYMENT','CONFIRMED') " +
             "WHERE s.schedule_id = ? ORDER BY st.seat_id";
 
     @Override

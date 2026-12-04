@@ -80,6 +80,7 @@ public class BookingServiceImpl implements BookingService {
         booking.setPhoneNumber(request.getPhoneNumber().trim());
         booking.setBookingStatus(BookingStatus.PENDING_PAYMENT);
         booking.setAmount(schedule.getPrice());
+        booking.setExpiresAt(bookingWindow.instant().plusSeconds(15 * 60));
 
         int bookingId;
         try {
@@ -104,6 +105,7 @@ public class BookingServiceImpl implements BookingService {
             throw new NotFoundException("Booking not found");
         }
         if (booking.getBookingStatus() == BookingStatus.CANCELLED) return;
+        if (booking.getBookingStatus() == BookingStatus.EXPIRED) throw new ConflictException("This booking has expired");
         if (bookingDao.cancelOwnedUpcoming(bookingId, passengerId, bookingWindow.now()) == 0) {
             throw new ConflictException("This booking can no longer be cancelled. Cancellation closes at departure.");
         }
@@ -135,8 +137,8 @@ public class BookingServiceImpl implements BookingService {
         if (booking == null || booking.getPassengerId() == null || booking.getPassengerId() != passengerId) {
             throw new NotFoundException("Booking not found");
         }
-        if (booking.getBookingStatus() == BookingStatus.CANCELLED) {
-            throw new ConflictException("Cancelled bookings cannot be edited");
+        if (booking.getBookingStatus() == BookingStatus.CANCELLED || booking.getBookingStatus() == BookingStatus.EXPIRED) {
+            throw new ConflictException("Closed bookings cannot be edited");
         }
         if (name.equals(booking.getPassengerName()) && phone.equals(booking.getPhoneNumber())) {
             return;

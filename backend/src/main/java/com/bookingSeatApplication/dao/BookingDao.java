@@ -7,13 +7,18 @@ import java.util.List;
 
 public interface BookingDao {
 
-    /** True when a non-cancelled booking already holds this seat on this schedule. */
+    /** True when an active booking already holds this seat on this schedule. */
     boolean isSeatAlreadyBooked(int scheduleId, int seatId);
 
     /** True when the seat physically belongs to the bus running this schedule. */
     boolean isSeatOnScheduleBus(int scheduleId, int seatId);
 
     int saveBooking(Booking booking);
+
+    int expireUnpaidBookings(java.time.Instant now);
+
+    /** Clears the first-slip deadline only if the booking is still pending and the deadline has not passed. */
+    int clearDeadlineForFirstSlip(int bookingId, java.time.Instant now);
 
     int cancelOwnedUpcoming(int bookingId, int passengerId, java.time.LocalDateTime now);
 

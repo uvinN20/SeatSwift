@@ -147,7 +147,7 @@ const OwnerDashboard = () => {
             <div className="sb-owner__manifest"><h3>Passenger bookings</h3><p className="sb-muted">Passenger details are shown for operating this trip. Payment verification is handled by the administrator.</p><Table<OwnerReservation> rowKey="bookingId" dataSource={detail.reservations} scroll={{ x: 600 }} pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
               { title: "Seat", dataIndex: "seatNumber" },
               { title: "Passenger", render: (_,r) => <><strong>{r.passengerName}</strong><div>{r.phoneNumber}</div><small className="sb-muted">{r.bookingReference ?? `#${r.bookingId}`}</small></> },
-              { title: "Status", render: (_,r) => <Tag color={r.bookingStatus === "CONFIRMED" ? "green" : r.bookingStatus === "CANCELLED" ? "default" : "gold"}>{r.bookingStatus.replaceAll("_", " ")}</Tag> },
+              { title: "Status", render: (_,r) => <Tag color={r.bookingStatus === "CONFIRMED" ? "green" : ["CANCELLED", "EXPIRED"].includes(r.bookingStatus) ? "default" : "gold"}>{r.bookingStatus.replaceAll("_", " ")}</Tag> },
               { title: "Ticket value", render: (_,r) => formatMoney(r.amount) },
             ]} /></div>
           </div>

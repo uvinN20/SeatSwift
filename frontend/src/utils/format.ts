@@ -21,6 +21,7 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, { label: string; color:
 export const BOOKING_STATUS_LABEL: Record<BookingStatus, { label: string; color: string }> = {
   PENDING_PAYMENT: { label: "Awaiting Payment", color: "gold" },
   CONFIRMED: { label: "Booking Confirmed", color: "green" },
+  EXPIRED: { label: "Expired", color: "default" },
   CANCELLED: { label: "Booking Cancelled", color: "default" },
 };
 

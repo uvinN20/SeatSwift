@@ -110,7 +110,7 @@ public class DemoDataInitializer implements ApplicationRunner {
                     reservations.add(new Object[]{schedule,seat,passengers.get(n),"Demo "+NAMES[n],"070"+String.format("%07d",route*1000+slot*10+n+1),"DEMO-"+schedule+"-"+seat,fare,schedule,seat});
                 }
                 db.batchUpdate("INSERT INTO bookings(schedule_id,seat_id,passenger_id,passenger_name,phone_number,booking_reference,booking_status,amount) "
-                    +"SELECT ?,?,?,?,?,?,'CONFIRMED',? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE schedule_id=? AND seat_id=? AND booking_status<>'CANCELLED')",reservations);
+                    +"SELECT ?,?,?,?,?,?,'CONFIRMED',? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE schedule_id=? AND seat_id=? AND booking_status IN ('PENDING_PAYMENT','CONFIRMED'))",reservations);
                 db.update("INSERT INTO demo_schedules(schedule_id) VALUES (?)",schedule);
             }
         }

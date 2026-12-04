@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 @Data
 public class Booking {
 
+    private java.time.Instant expiresAt;
+
     private int bookingId;
     private int scheduleId;
     private int seatId;

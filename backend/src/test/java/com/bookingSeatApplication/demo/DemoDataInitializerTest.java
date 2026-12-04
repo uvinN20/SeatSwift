@@ -18,7 +18,7 @@ class DemoDataInitializerTest {
         CREATE TABLE seats(seat_id INT AUTO_INCREMENT PRIMARY KEY, bus_id INT, seat_number VARCHAR(20), is_booked BOOLEAN, UNIQUE(bus_id,seat_number));
         CREATE TABLE passengers(passenger_id INT AUTO_INCREMENT PRIMARY KEY, passenger_name VARCHAR(150), email VARCHAR(190) UNIQUE, phone_number VARCHAR(40), password VARCHAR(255));
         CREATE TABLE schedules(schedule_id INT AUTO_INCREMENT PRIMARY KEY, route_id INT, bus_id INT, travel_date DATE, departure_time TIME, price DECIMAL(10,2));
-        CREATE TABLE bookings(booking_id INT AUTO_INCREMENT PRIMARY KEY,schedule_id INT,seat_id INT,passenger_id INT,passenger_name VARCHAR(150),phone_number VARCHAR(40),booking_reference VARCHAR(40) UNIQUE,booking_status VARCHAR(20),amount DECIMAL(10,2),active_seat_id INT GENERATED ALWAYS AS (CASE WHEN booking_status='CANCELLED' THEN NULL ELSE seat_id END),UNIQUE(schedule_id,active_seat_id));
+        CREATE TABLE bookings(booking_id INT AUTO_INCREMENT PRIMARY KEY,schedule_id INT,seat_id INT,passenger_id INT,passenger_name VARCHAR(150),phone_number VARCHAR(40),booking_reference VARCHAR(40) UNIQUE,booking_status VARCHAR(20),amount DECIMAL(10,2),expires_at TIMESTAMP(6),active_seat_id INT GENERATED ALWAYS AS (CASE WHEN booking_status='CANCELLED' THEN NULL WHEN booking_status='EXPIRED' THEN NULL ELSE seat_id END),UNIQUE(schedule_id,active_seat_id));
         CREATE TABLE demo_seed_state(seed_key VARCHAR(80) PRIMARY KEY);
         CREATE TABLE demo_bus_slots(route_id INT,slot INT,bus_id INT UNIQUE,PRIMARY KEY(route_id,slot));
         CREATE TABLE demo_schedules(schedule_id INT PRIMARY KEY);

@@ -15,6 +15,9 @@ import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.List;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 @Repository
 public class BookingDaoImpl implements BookingDao {
@@ -34,8 +37,27 @@ public class BookingDaoImpl implements BookingDao {
         booking.setBookingReference(rs.getString("booking_reference"));
         booking.setBookingStatus(BookingStatus.valueOf(rs.getString("booking_status")));
         booking.setAmount(rs.getBigDecimal("amount"));
+        booking.setExpiresAt(readDeadline(rs));
         return booking;
     };
+
+    private static Instant readDeadline(java.sql.ResultSet rs) throws java.sql.SQLException {
+        LocalDateTime value = rs.getObject("expires_at", LocalDateTime.class);
+        return value == null ? null : value.toInstant(ZoneOffset.UTC);
+    }
+
+    @Override
+    public int expireUnpaidBookings(Instant now) {
+        return jdbcTemplate.update("UPDATE bookings SET booking_status='EXPIRED' " +
+                "WHERE booking_status='PENDING_PAYMENT' AND expires_at <= ?", LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+    }
+
+    @Override
+    public int clearDeadlineForFirstSlip(int bookingId, Instant now) {
+        return jdbcTemplate.update("UPDATE bookings SET expires_at=NULL " +
+                "WHERE booking_id=? AND booking_status='PENDING_PAYMENT' AND expires_at > ?",
+                bookingId, LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+    }
 
     @Override
     public boolean isSeatAlreadyBooked(int scheduleId, int seatId) {
@@ -43,7 +65,7 @@ public class BookingDaoImpl implements BookingDao {
         try {
 
             String sql = "SELECT COUNT(*) FROM bookings " +
-                    "WHERE schedule_id = ? AND seat_id = ? AND booking_status <> 'CANCELLED'";
+                    "WHERE schedule_id = ? AND seat_id = ? AND booking_status IN ('PENDING_PAYMENT','CONFIRMED')";
 
             Integer count = jdbcTemplate.queryForObject(sql, Integer.class, scheduleId, seatId);
 
@@ -69,8 +91,8 @@ public class BookingDaoImpl implements BookingDao {
     public int saveBooking(Booking booking) {
 
         String sql = "INSERT INTO bookings " +
-                "(schedule_id, seat_id, passenger_id, passenger_name, phone_number, booking_status, amount) " +
-                "VALUES (?,?,?,?,?,?,?)";
+                "(schedule_id, seat_id, passenger_id, passenger_name, phone_number, booking_status, amount, expires_at) " +
+                "VALUES (?,?,?,?,?,?,?,?)";
 
         KeyHolder keyHolder = new GeneratedKeyHolder();
 
@@ -89,6 +111,8 @@ public class BookingDaoImpl implements BookingDao {
             ps.setString(5, booking.getPhoneNumber());
             ps.setString(6, booking.getBookingStatus().name());
             ps.setBigDecimal(7, booking.getAmount());
+            if (booking.getExpiresAt() == null) ps.setNull(8, Types.TIMESTAMP);
+            else ps.setObject(8, LocalDateTime.ofInstant(booking.getExpiresAt(), ZoneOffset.UTC));
 
             return ps;
 
@@ -139,7 +163,7 @@ public class BookingDaoImpl implements BookingDao {
     }
 
     private static final String PASSENGER_BOOKINGS =
-            "SELECT b.booking_id, b.booking_reference, b.booking_status, b.amount, " +
+            "SELECT b.booking_id, b.booking_reference, b.booking_status, b.amount, b.expires_at, " +
             "b.passenger_name, b.phone_number, s.schedule_id, s.bus_id, r.source, r.destination, " +
             "s.travel_date, s.departure_time, st.seat_number, " +
             "p.payment_status, p.payment_reference, p.uploaded_at, p.rejection_reason " +
@@ -160,6 +184,7 @@ public class BookingDaoImpl implements BookingDao {
             dto.setBookingReference(rs.getString("booking_reference"));
             dto.setBookingStatus(rs.getString("booking_status"));
             dto.setAmount(rs.getBigDecimal("amount"));
+            dto.setExpiresAt(readDeadline(rs));
             dto.setPassengerName(rs.getString("passenger_name"));
             dto.setPhoneNumber(rs.getString("phone_number"));
             dto.setScheduleId(rs.getInt("schedule_id"));
