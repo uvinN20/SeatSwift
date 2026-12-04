@@ -18,9 +18,11 @@ For an existing database that already has the previous Java 25 schema, the exten
 ```cmd
 mysql -u root -p bus_seat_booking_system < "db\migration\V2__bus_owners.sql"
 mysql -u root -p bus_seat_booking_system < "db\migration\V3__owner_admin_approval.sql"
+mysql -u root -p bus_seat_booking_system < "db\migration\V4__unpaid_booking_expiry.sql"
+mysql -u root -p bus_seat_booking_system < "db\migration\V5__schedule_journey_duration.sql"
 ```
 
-Running `setup-db.cmd` installs both extensions and is recommended. If V2 is already installed, V3 alone is enough. On the first V3 upgrade, existing owner accounts become **PENDING** and must be approved once. Rerunning the installer preserves existing approval decisions. Do not rerun the old V1 migration.
+Running `setup-db.cmd` installs all required schema changes and is recommended. If the current owner and booking-expiry schema is already installed, run the V5 migration to add journey duration before starting this version. On the first V3 upgrade, existing owner accounts become **PENDING** and must be approved once. Rerunning the installer preserves existing approval decisions. Do not rerun the old V1 migration.
 
 ## Permissions
 
@@ -53,7 +55,7 @@ Seat arrangement displays the existing seat layout. It does not change seat posi
 
 ## Departures
 
-The bus's route is taken from the database. An owner cannot send another route ID or another owner's bus. A new or edited departure needs a positive fare, a date, and a time at least one hour ahead in Asia/Colombo. At exactly 08:00, 09:00 is allowed. Another departure for the same bus at the same date and time is rejected. Departures with any booking history, including cancelled bookings, cannot be edited or deleted; this preserves passenger ticket details and audit history. Only a departure with no bookings can be physically deleted. The current data model does not track journey duration, driver shifts or turnaround time, so operators must check their operating plan before adding or changing a trip.
+The bus's route is taken from the database. An owner cannot send another route ID or another owner's bus. A new or edited departure needs a positive fare, a date, a journey duration from 15 minutes to 24 hours, and a time at least one hour ahead in Asia/Colombo. SeatSwift reserves the bus until the end of the journey plus a 30-minute turnaround. This prevents overlapping departures for the same bus, including across midnight, while allowing a trip to start exactly when the previous reservation window ends. The default journey duration is 120 minutes in the form; owners should enter the route's actual expected duration. Departures with any booking history, including cancelled bookings, cannot be edited or deleted; this preserves passenger ticket details and audit history. Only a departure with no bookings can be physically deleted. Driver shifts are not modelled.
 
 ## API
 
@@ -71,7 +73,7 @@ All paths below are relative to `/seat-booking-application/api`.
 | GET | `/owner/buses` | BUS_OWNER |
 | GET | `/owner/schedules?date=YYYY-MM-DD` | BUS_OWNER |
 | GET | `/owner/schedules/{scheduleId}` | BUS_OWNER, assigned bus only |
-| POST | `/owner/schedules` | BUS_OWNER; `{busId, travelDate, departureTime, price}` |
+| POST | `/owner/schedules` | BUS_OWNER; `{busId, travelDate, departureTime, journeyDurationMinutes, price}` |
 | PUT | `/owner/schedules/{scheduleId}` | BUS_OWNER, assigned departure with no booking history; same body as POST |
 | DELETE | `/owner/schedules/{scheduleId}` | BUS_OWNER, assigned departure with no booking history |
 
@@ -79,7 +81,7 @@ Legacy admin and passenger login endpoints are retained. The frontend now uses t
 
 ## Verification and limits
 
-The build includes owner service tests against H2 in MySQL compatibility mode for two-owner isolation, seat occupancy, passenger manifests, assignment transfers, password hashing/reset/preservation, rollback on invalid assignments, duplicate departure prevention, the one-hour boundary and schedule CRUD safeguards. HTTP security checks exercise owner login, disabled tokens, role restrictions and the frontend's PUT preflight.
+The build includes owner service tests against H2 in MySQL compatibility mode for two-owner isolation, seat occupancy, passenger manifests, assignment transfers, password hashing/reset/preservation, rollback on invalid assignments, duplicate and overlapping departure prevention, the 30-minute turnaround boundary, cross-midnight overlap checks, the one-hour booking boundary and schedule CRUD safeguards. HTTP security checks exercise owner login, disabled tokens, role restrictions and the frontend's PUT preflight.
 
 Owner approval tests also cover pending applications with no assignments, saved approval decisions, required verification confirmations/notes, admin-only decisions, reviewer identity, audit records, denied pending/rejected login and revoked tokens.
 

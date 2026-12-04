@@ -27,6 +27,7 @@ const OwnerDashboard = () => {
   const [newBus, setNewBus] = useState<number>();
   const [newDate, setNewDate] = useState(todayISO);
   const [newTime, setNewTime] = useState("");
+  const [journeyDuration, setJourneyDuration] = useState(120);
   const [fare, setFare] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string>();
@@ -62,10 +63,10 @@ const OwnerDashboard = () => {
     } finally { if (request === detailRequest.current) setDetailLoading(false); }
   }, []);
   const save = async () => {
-    if (!newBus || !newDate || !newTime || !fare) { setFormError("Choose a bus, date, departure time and positive fare."); return; }
+    if (!newBus || !newDate || !newTime || !fare || !journeyDuration) { setFormError("Choose a bus, date, departure time and positive fare."); return; }
     setSaving(true); setFormError(undefined);
     try {
-      const payload = { busId: newBus, travelDate: newDate, departureTime: `${newTime}:00`, price: fare };
+      const payload = { busId: newBus, travelDate: newDate, departureTime: `${newTime}:00`, journeyDurationMinutes: journeyDuration, price: fare };
       if (editing) await updateOwnerTrip(editing.scheduleId, payload);
       else await createOwnerTrip(payload);
       notification.success({ title: editing ? "Departure updated" : "Departure added", description: editing ? "The departure details have been saved." : "Passengers can now find and book this trip." });
@@ -75,7 +76,7 @@ const OwnerDashboard = () => {
     finally { setSaving(false); }
   };
   const edit = (trip: OwnerTrip) => {
-    setEditing(trip); setNewBus(trip.busId); setNewDate(trip.travelDate); setNewTime(trip.departureTime.slice(0, 5));
+    setEditing(trip); setNewBus(trip.busId); setNewDate(trip.travelDate); setNewTime(trip.departureTime.slice(0, 5)); setJourneyDuration(trip.journeyDurationMinutes);
     setFare(Number(trip.price)); setFormError(undefined); setOpen(true);
   };
   const remove = async (trip: OwnerTrip) => {
@@ -99,7 +100,7 @@ const OwnerDashboard = () => {
     <main className="sb-container sb-section sb-stack">
       <section className="sb-card sb-owner__welcome">
         <div><span className="sb-owner__eyebrow">OWNER WORKSPACE</span><h1>Your fleet, in one place.</h1><p className="sb-muted">Welcome, {getAccountName()}. Track departures, seats and passenger bookings for your assigned buses.</p></div>
-        <Button type="primary" size="large" disabled={!fleet.length || loading} onClick={() => { setNewBus(fleet[0]?.busId); setNewDate(date < todayISO() ? todayISO() : date); setNewTime(""); setFare(null); setFormError(undefined); setOpen(true); }}>Add departure</Button>
+        <Button type="primary" size="large" disabled={!fleet.length || loading} onClick={() => { setNewBus(fleet[0]?.busId); setNewDate(date < todayISO() ? todayISO() : date); setNewTime(""); setJourneyDuration(120); setFare(null); setFormError(undefined); setOpen(true); }}>Add departure</Button>
       </section>
       <section className="sb-owner__stats" aria-label="Selected date summary">
         {[{ label: "Assigned buses", value: fleet.length }, { label: "Departures on this date", value: visible.length }, { label: "Occupied / total seats", value: `${booked} / ${capacity}` }, { label: "Confirmed ticket value", value: formatMoney(value) }].map(item => <div className="sb-card sb-owner__stat" key={item.label}><span className="sb-muted">{item.label}</span><strong>{item.value}</strong></div>)}
@@ -162,8 +163,10 @@ const OwnerDashboard = () => {
         <div className="sb-field"><label htmlFor="trip-bus">Assigned bus</label><Select id="trip-bus" value={newBus} onChange={setNewBus} options={fleet.map(b => ({ value: b.busId, label: `#${b.busId} · ${b.source} → ${b.destination}` }))} /></div>
         <div className="sb-field"><label htmlFor="trip-date">Travel date</label><input id="trip-date" className="sb-input" type="date" min={todayISO()} value={newDate} onChange={e => setNewDate(e.target.value)} /></div>
         <div className="sb-field"><label htmlFor="trip-time">Departure time (Sri Lanka)</label><input id="trip-time" className="sb-input" type="time" value={newTime} onChange={e => setNewTime(e.target.value)} /></div>
+        <div className="sb-field"><label htmlFor="trip-duration">Journey duration (minutes)</label><InputNumber id="trip-duration" style={{ width: "100%" }} min={15} max={1440} step={15} precision={0} value={journeyDuration} onChange={value => setJourneyDuration(value ?? 120)} /></div>
+        <p className="sb-muted">Includes a 30-minute bus turnaround before its next departure.</p>
         <div className="sb-field"><label htmlFor="trip-fare">Ticket fare (LKR)</label><InputNumber id="trip-fare" style={{ width: "100%" }} min={0.01} max={99999999.99} precision={2} value={fare} onChange={setFare} /></div>
-        <p className="sb-muted">Departures must be at least one hour from now. A departure with booking history is locked so passenger tickets keep their original details. Check the bus’s operating plan; journey durations and turnaround times are not tracked here.</p>
+        <p className="sb-muted">Departures must be at least one hour from now. A departure with booking history is locked so passenger tickets keep their original details. Enter the route duration. SeatSwift reserves the bus for the journey plus a 30-minute turnaround.</p>
       </div>
     </Modal>
   </div>;

@@ -115,6 +115,8 @@ public class OwnerService {
         if (request == null || request.busId() <= 0) throw new IllegalArgumentException("Choose an assigned bus");
         if (request.travelDate() == null || request.departureTime() == null)
             throw new IllegalArgumentException("Travel date and departure time are required");
+        if (request.journeyDurationMinutes() < 15 || request.journeyDurationMinutes() > 1440)
+            throw new IllegalArgumentException("Journey duration must be between 15 minutes and 24 hours");
         if (request.price() == null || request.price().signum() <= 0 || request.price().compareTo(new BigDecimal("99999999.99")) > 0 || request.price().stripTrailingZeros().scale() > 2)
             throw new IllegalArgumentException("Enter a positive ticket fare with at most two decimal places");
         window.requireBookable(request.travelDate(), request.departureTime());
