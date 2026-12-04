@@ -6,6 +6,7 @@ import com.bookingSeatApplication.dto.OwnerDtos.*;
 import com.bookingSeatApplication.exception.ConflictException;
 import com.bookingSeatApplication.exception.NotFoundException;
 import com.bookingSeatApplication.service.impl.OwnerService;
+import com.bookingSeatApplication.service.ScheduleConflictGuard;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
@@ -23,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OwnerServiceTest {
     @Configuration
     @EnableTransactionManagement
-    @Import({OwnerService.class,OwnerDaoImpl.class,AdminUserDaoImpl.class,SeatDaoImpl.class,BookingWindow.class})
+    @Import({OwnerService.class,OwnerDaoImpl.class,AdminUserDaoImpl.class,SeatDaoImpl.class,BookingWindow.class,ScheduleConflictGuard.class})
     static class Config {
         @Bean DataSource dataSource() {
             var ds=new JdbcDataSource(); ds.setURL("jdbc:h2:mem:owners"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1"); return ds;

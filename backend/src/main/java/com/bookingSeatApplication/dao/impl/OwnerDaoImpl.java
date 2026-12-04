@@ -8,15 +8,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
 @Repository
 public class OwnerDaoImpl implements OwnerDao {
     private final JdbcTemplate db;
-    public OwnerDaoImpl(JdbcTemplate db) { this.db = db; }
-    private record ScheduleInterval(LocalDateTime start, int journeyDurationMinutes) {}
+    private final com.bookingSeatApplication.service.ScheduleConflictGuard conflictGuard;
+    public OwnerDaoImpl(JdbcTemplate db, com.bookingSeatApplication.service.ScheduleConflictGuard conflictGuard) {
+        this.db = db;
+        this.conflictGuard = conflictGuard;
+    }
     private static final RowMapper<OwnerUser> USER = (r, n) -> new OwnerUser(r.getInt("owner_id"),
         r.getString("username"), r.getString("full_name"), r.getString("phone_number"),
         r.getString("password"), r.getBoolean("active"), r.getString("approval_status"));
@@ -111,28 +113,9 @@ public class OwnerDaoImpl implements OwnerDao {
         var routes = db.queryForList("SELECT route_id FROM buses WHERE bus_id=? FOR UPDATE", Integer.class, request.busId());
         if (routes.isEmpty() || !ownsBus(ownerId, request.busId()))
             throw new com.bookingSeatApplication.exception.NotFoundException("Assigned bus not found");
-        if (hasScheduleOverlap(request, null))
-            throw new ConflictException("This departure overlaps another trip for this bus. Include the journey duration and 30-minute turnaround.");
+        conflictGuard.rejectOverlap(request.busId(), request.travelDate(), request.departureTime(), request.journeyDurationMinutes(), null);
         db.update("INSERT INTO schedules(route_id,bus_id,travel_date,departure_time,journey_duration_minutes,price) VALUES (?,?,?,?,?,?)",
             routes.get(0),request.busId(),request.travelDate(),request.departureTime(),request.journeyDurationMinutes(),request.price());
-    }
-    private boolean hasScheduleOverlap(NewTrip request, Integer excludeScheduleId) {
-        String sql = "SELECT travel_date,departure_time,journey_duration_minutes FROM schedules WHERE bus_id=? " +
-            (excludeScheduleId == null ? "" : "AND schedule_id<>? ") + "FOR UPDATE";
-        RowMapper<ScheduleInterval> mapper = (r,n) -> new ScheduleInterval(
-            LocalDateTime.of(r.getDate("travel_date").toLocalDate(), r.getTime("departure_time").toLocalTime()),
-            r.getInt("journey_duration_minutes"));
-        List<ScheduleInterval> existing = excludeScheduleId == null
-            ? db.query(sql, mapper, request.busId())
-            : db.query(sql, mapper, request.busId(), excludeScheduleId);
-        LocalDateTime candidateStart = LocalDateTime.of(request.travelDate(), request.departureTime());
-        LocalDateTime candidateEnd = candidateStart.plusMinutes(request.journeyDurationMinutes() + 30L);
-        for (ScheduleInterval interval : existing) {
-            LocalDateTime existingStart = interval.start();
-            LocalDateTime existingEnd = existingStart.plusMinutes(interval.journeyDurationMinutes() + 30L);
-            if (candidateStart.isBefore(existingEnd) && candidateEnd.isAfter(existingStart)) return true;
-        }
-        return false;
     }
     public boolean hasBookingHistory(int scheduleId) {
         return db.queryForObject("SELECT COUNT(*) FROM bookings WHERE schedule_id=?", Integer.class, scheduleId) > 0;
@@ -148,8 +131,7 @@ public class OwnerDaoImpl implements OwnerDao {
             throw new ConflictException("This departure has booking history and cannot be changed. Contact an administrator for help.");
         if (!ownsBus(ownerId, request.busId()))
             throw new com.bookingSeatApplication.exception.NotFoundException("Assigned bus not found");
-        if (hasScheduleOverlap(request, scheduleId))
-            throw new ConflictException("This departure overlaps another trip for this bus. Include the journey duration and 30-minute turnaround.");
+        conflictGuard.rejectOverlap(request.busId(), request.travelDate(), request.departureTime(), request.journeyDurationMinutes(), scheduleId);
         int changed = db.update("UPDATE schedules SET route_id=?,bus_id=?,travel_date=?,departure_time=?,journey_duration_minutes=?,price=? " +
             "WHERE schedule_id=? AND EXISTS (SELECT 1 FROM bus_owners o WHERE o.owner_id=? AND o.bus_id=schedules.bus_id) " +
             "AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.schedule_id=schedules.schedule_id)",

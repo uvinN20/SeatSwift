@@ -7,12 +7,19 @@ export interface RouteItem {
   destination: string;
 }
 
+export interface BusItem {
+  busId: number;
+  routeId: number;
+  totalSeats: number;
+}
+
 export interface ScheduleItem {
   scheduleId: number;
   routeId: number;
   busId: number;
   travelDate: string;
   departureTime: string;
+  journeyDurationMinutes: number;
   price: number | null;
 }
 
@@ -39,6 +46,8 @@ export interface SeatItem {
 
 export const getRoutes = () => api.get<ApiEnvelope<RouteItem[]>>("/routes");
 
+export const getBusesByRoute = (routeId: number) => api.get<ApiEnvelope<BusItem[]>>(`/buses/${routeId}`);
+
 export const getSchedules = () =>
   api.get<ApiEnvelope<ScheduleItem[]>>("/schedules/all");
 
@@ -52,6 +61,7 @@ export const createSchedule = (data: {
   busId: number;
   travelDate: string;
   departureTime: string;
+  journeyDurationMinutes: number;
   price: number;
 }) => api.post<ApiEnvelope<null>>("/schedules/add", data);
 

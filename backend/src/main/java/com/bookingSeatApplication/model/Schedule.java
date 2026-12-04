@@ -14,5 +14,6 @@ public class Schedule {
     private int busId;
     private LocalDate travelDate;
     private LocalTime departureTime;
+    private int journeyDurationMinutes = 120;
     private BigDecimal price;
 }
