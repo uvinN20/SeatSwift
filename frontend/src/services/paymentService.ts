@@ -80,7 +80,7 @@ export interface AdminBooking {
   passengerName: string;
   phoneNumber: string;
   bookingReference: string;
-  bookingStatus: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED";
+  bookingStatus: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
   amount: number;
 }
 

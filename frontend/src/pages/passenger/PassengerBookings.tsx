@@ -13,9 +13,18 @@ import { errorMessage, formatMoney, formatTime } from "../../utils/format";
 import { formatLongDate, isUpcoming } from "../../utils/dates";
 import { ROUTES } from "../../types/routes";
 
-type Tab = "upcoming" | "past" | "cancelled";
+type Tab = "upcoming" | "past" | "closed";
+
+const remainingSeconds = (booking: PassengerBooking, now: number) =>
+  booking.bookingStatus === "PENDING_PAYMENT" && booking.paymentStatus === "NOT_SUBMITTED" && booking.expiresAt
+    ? Math.max(0, Math.ceil((Date.parse(booking.expiresAt) - now) / 1000))
+    : null;
+
+const formatCountdown = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 const PassengerBookings = () => {
+  const [now, setNow] = useState(Date.now);
   const [cancelFor, setCancelFor] = useState<PassengerBooking | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -41,6 +50,7 @@ const PassengerBookings = () => {
   const load = useCallback(async () => {
     try {
       setRows((await getMyBookings()).data.data);
+      setNow(Date.now());
       setLoadError(null);
     } catch (err) {
       setLoadError(await errorMessage(err, "Could not load your bookings"));
@@ -53,16 +63,23 @@ const PassengerBookings = () => {
     void load();
   }, [load]);
 
+  const hasDeadlines = rows.some((booking) => (remainingSeconds(booking, now) ?? 0) > 0);
+  useEffect(() => {
+    if (!hasDeadlines) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasDeadlines]);
+
   const groups = useMemo(() => {
-    const g: Record<Tab, PassengerBooking[]> = { upcoming: [], past: [], cancelled: [] };
+    const g: Record<Tab, PassengerBooking[]> = { upcoming: [], past: [], closed: [] };
     for (const b of rows) {
-      if (b.bookingStatus === "CANCELLED") g.cancelled.push(b);
+      if (b.bookingStatus === "CANCELLED" || b.bookingStatus === "EXPIRED" || remainingSeconds(b, now) === 0) g.closed.push(b);
       else if (isUpcoming(b.travelDate, b.departureTime)) g.upcoming.push(b);
       else g.past.push(b);
     }
     g.upcoming.sort((a, b) => `${a.travelDate} ${a.departureTime}`.localeCompare(`${b.travelDate} ${b.departureTime}`));
     return g;
-  }, [rows]);
+  }, [rows, now]);
 
   const viewSlip = async (b: PassengerBooking) => {
     setSlipOpen(true);
@@ -153,7 +170,7 @@ const PassengerBookings = () => {
           options={[
             { value: "upcoming", label: `Upcoming (${groups.upcoming.length})` },
             { value: "past", label: `Past (${groups.past.length})` },
-            { value: "cancelled", label: `Cancelled (${groups.cancelled.length})` },
+            { value: "closed", label: `Cancelled / expired (${groups.closed.length})` },
           ]}
           style={{ marginBottom: 16 }}
         />
@@ -166,61 +183,68 @@ const PassengerBookings = () => {
           <Skeleton active paragraph={{ rows: 5 }} />
         ) : list.length === 0 ? (
           <EmptyState
-            title={tab === "upcoming" ? "No upcoming trips" : tab === "past" ? "No past trips" : "No cancelled bookings"}
+            title={tab === "upcoming" ? "No upcoming trips" : tab === "past" ? "No past trips" : "No cancelled or expired bookings"}
             description={tab === "upcoming" ? "When you book a trip it will appear here." : undefined}
             action={tab === "upcoming" ? <Link to={ROUTES.SEARCH}><Button type="primary">Search buses</Button></Link> : undefined}
           />
         ) : (
           <div className="sb-list">
-            {list.map((b, i) => (
-              <article key={b.bookingId} className="sb-card sb-bcard" style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
-                <div className="sb-bcard__top">
-                  <div>
-                    <div className="sb-bcard__route">{b.routeSource} → {b.routeDestination}</div>
-                    <div className="sb-bcard__ref">Ref {b.bookingReference}</div>
+            {list.map((b, i) => {
+              const remaining = remainingSeconds(b, now);
+              const expired = remaining === 0 || b.bookingStatus === "EXPIRED";
+              const active = !expired && b.bookingStatus !== "CANCELLED";
+              return (
+                <article key={b.bookingId} className="sb-card sb-bcard" style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
+                  <div className="sb-bcard__top">
+                    <div>
+                      <div className="sb-bcard__route">{b.routeSource} → {b.routeDestination}</div>
+                      <div className="sb-bcard__ref">Ref {b.bookingReference}</div>
+                    </div>
+                    <div className="sb-row" style={{ gap: 6 }}>
+                      <BookingStatusTag status={expired ? "EXPIRED" : b.bookingStatus} />
+                      <PaymentStatusTag status={b.paymentStatus} />
+                    </div>
                   </div>
-                  <div className="sb-row" style={{ gap: 6 }}>
-                    <BookingStatusTag status={b.bookingStatus} />
-                    <PaymentStatusTag status={b.paymentStatus} />
-                  </div>
-                </div>
 
-                {b.bookingStatus !== "CANCELLED" && <PaymentWidget status={b.paymentStatus} reason={b.rejectionReason}/>}
-                <dl className="sb-bcard__facts" style={{ margin: 0 }}>
-                  <div><dt>Date</dt><dd>{formatLongDate(b.travelDate)}</dd></div>
-                  <div><dt>Departure</dt><dd>{formatTime(b.departureTime)}</dd></div>
-                  <div><dt>Seat</dt><dd>{b.seatNumber}</dd></div>
-                  <div><dt>Bus</dt><dd>#{b.busId}</dd></div>
-                  <div><dt>Passenger</dt><dd>{b.passengerName}</dd></div>
-                  <div><dt>Phone</dt><dd>{b.phoneNumber}</dd></div>
-                  <div><dt>Amount</dt><dd>{formatMoney(b.amount)}</dd></div>
-                </dl>
+                  {active && <PaymentWidget status={b.paymentStatus} reason={b.rejectionReason}/>}
+                  <dl className="sb-bcard__facts" style={{ margin: 0 }}>
+                    <div><dt>Date</dt><dd>{formatLongDate(b.travelDate)}</dd></div>
+                    <div><dt>Departure</dt><dd>{formatTime(b.departureTime)}</dd></div>
+                    <div><dt>Seat</dt><dd>{b.seatNumber}</dd></div>
+                    <div><dt>Bus</dt><dd>#{b.busId}</dd></div>
+                    <div><dt>Passenger</dt><dd>{b.passengerName}</dd></div>
+                    <div><dt>Phone</dt><dd>{b.phoneNumber}</dd></div>
+                    <div><dt>Amount</dt><dd>{formatMoney(b.amount)}</dd></div>
+                  </dl>
 
-                {b.bookingStatus !== "CANCELLED" && b.paymentStatus === "REJECTED" && b.rejectionReason && (
-                  <Alert type="warning" showIcon title="Payment slip rejected" description={<Typography.Text>{b.rejectionReason}. Please upload a corrected slip.</Typography.Text>} />
-                )}
-                {b.bookingStatus === "PENDING_PAYMENT" && b.paymentStatus === "NOT_SUBMITTED" && (
-                  <Alert type="info" showIcon title="Your seat is held. Upload your payment slip to confirm this booking." />
-                )}
+                  {active && b.paymentStatus === "REJECTED" && b.rejectionReason && (
+                    <Alert type="warning" showIcon title="Payment slip rejected" description={<Typography.Text>{b.rejectionReason}. Please upload a corrected slip.</Typography.Text>} />
+                  )}
+                  {active && b.bookingStatus === "PENDING_PAYMENT" && b.paymentStatus === "NOT_SUBMITTED" && (
+                    <Alert type="info" showIcon title="Upload your payment slip to keep your seat."
+                      description={remaining !== null ? <span role="timer">Time left: {formatCountdown(remaining)}</span> : undefined} />
+                  )}
+                  {expired && <Alert type="warning" showIcon title="The payment deadline has passed. Search for a new seat to book again." />}
 
-                {((b.bookingStatus !== "CANCELLED" && b.canUploadSlip) || b.paymentStatus !== "NOT_SUBMITTED" || (b.bookingStatus !== "CANCELLED" && isUpcoming(b.travelDate, b.departureTime))) && (
-                  <div className="sb-bcard__actions">
-                    {b.bookingStatus !== "CANCELLED" && b.canUploadSlip && (
-                      <Button type="primary" onClick={() => setUploadFor(b)}>
-                        {b.paymentStatus === "REJECTED" ? "Resubmit slip" : "Upload slip"}
-                      </Button>
-                    )}
-                    {b.bookingStatus !== "CANCELLED" && isUpcoming(b.travelDate, b.departureTime) && (
-                      <>
-                        <Button onClick={() => openEdit(b)}>Edit details</Button>
-                        <Button danger onClick={() => { setCancelError(null); setCancelFor(b); }}>Cancel booking</Button>
-                      </>
-                    )}
-                    {b.paymentStatus !== "NOT_SUBMITTED" && <Button onClick={() => void viewSlip(b)}>View slip</Button>}
-                  </div>
-                )}
-              </article>
-            ))}
+                  {((active && b.canUploadSlip) || b.paymentStatus !== "NOT_SUBMITTED" || (active && isUpcoming(b.travelDate, b.departureTime))) && (
+                    <div className="sb-bcard__actions">
+                      {active && b.canUploadSlip && (
+                        <Button type="primary" onClick={() => setUploadFor(b)}>
+                          {b.paymentStatus === "REJECTED" ? "Resubmit slip" : "Upload slip"}
+                        </Button>
+                      )}
+                      {active && isUpcoming(b.travelDate, b.departureTime) && (
+                        <>
+                          <Button onClick={() => openEdit(b)}>Edit details</Button>
+                          <Button danger onClick={() => { setCancelError(null); setCancelFor(b); }}>Cancel booking</Button>
+                        </>
+                      )}
+                      {b.paymentStatus !== "NOT_SUBMITTED" && <Button onClick={() => void viewSlip(b)}>View slip</Button>}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
@@ -252,7 +276,7 @@ const PassengerBookings = () => {
         {cancelError && <Alert type="error" showIcon title={cancelError} />}
       </Modal>
       <SlipUploadModal
-        booking={uploadFor}
+        booking={uploadFor && remainingSeconds(uploadFor, now) !== 0 ? uploadFor : null}
         onClose={() => setUploadFor(null)}
         onUploaded={() => { setUploadFor(null); void load(); }}
       />
