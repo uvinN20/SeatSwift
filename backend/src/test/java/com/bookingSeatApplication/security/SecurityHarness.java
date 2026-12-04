@@ -72,6 +72,11 @@ public class SecurityHarness {
             };
         }
 
+        @Bean com.bookingSeatApplication.service.ScheduleConflictGuard scheduleConflictGuard() {
+            return new com.bookingSeatApplication.service.ScheduleConflictGuard(
+                    new org.springframework.jdbc.core.JdbcTemplate(new org.h2.jdbcx.JdbcDataSource()));
+        }
+
         @Bean AdminUserDao adminUserDao() {
             AdminUser a = new AdminUser(); a.setAdminId(1); a.setUsername("admin"); a.setPassword(ENC.encode("admin123"));
             return fake(AdminUserDao.class, (p, m, args) -> m.getName().equals("findByUsername") && "admin".equals(args[0]) ? a : null);

@@ -7,7 +7,9 @@ import com.bookingSeatApplication.model.Schedule;
 import com.bookingSeatApplication.service.ScheduleService;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.bookingSeatApplication.service.BookingWindow;
+import com.bookingSeatApplication.service.ScheduleConflictGuard;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -22,7 +24,11 @@ public class ScheduleServiceImpl implements ScheduleService {
     @Autowired
     private BookingWindow bookingWindow;
 
+    @Autowired
+    private ScheduleConflictGuard conflictGuard;
+
     @Override
+    @Transactional
     public void addSchedule(ScheduleRequestDto request) {
 
         if(request == null){
@@ -45,11 +51,23 @@ public class ScheduleServiceImpl implements ScheduleService {
             throw new IllegalArgumentException("Departure time required");
         }
 
-        if(request.getPrice() == null || request.getPrice().signum() <= 0){
-            throw new IllegalArgumentException("Ticket price must be greater than zero");
+        if(request.getJourneyDurationMinutes() < 15 || request.getJourneyDurationMinutes() > 1440){
+            throw new IllegalArgumentException("Journey duration must be between 15 minutes and 24 hours");
+        }
+
+        if(request.getPrice() == null || request.getPrice().signum() <= 0 ||
+                request.getPrice().compareTo(new java.math.BigDecimal("99999999.99")) > 0 ||
+                request.getPrice().stripTrailingZeros().scale() > 2){
+            throw new IllegalArgumentException("Enter a positive ticket fare with at most two decimal places");
         }
 
         bookingWindow.requireBookable(request.getTravelDate(), request.getDepartureTime());
+
+        Integer busRouteId = conflictGuard.lockBusAndGetRoute(request.getBusId());
+        if (busRouteId == null) throw new IllegalArgumentException("Bus not found");
+        if (busRouteId != request.getRouteId()) throw new IllegalArgumentException("The selected bus does not operate this route");
+        conflictGuard.rejectOverlap(request.getBusId(), request.getTravelDate(), request.getDepartureTime(),
+                request.getJourneyDurationMinutes(), null);
 
         Schedule schedule = new Schedule();
 
@@ -57,6 +75,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         schedule.setRouteId(request.getRouteId());
         schedule.setTravelDate(request.getTravelDate());
         schedule.setDepartureTime(request.getDepartureTime());
+        schedule.setJourneyDurationMinutes(request.getJourneyDurationMinutes());
         schedule.setPrice(request.getPrice());
 
         scheduleDao.addSchedule(schedule);

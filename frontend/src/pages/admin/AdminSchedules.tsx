@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, InputNumber, Modal, Pagination, Select, Skeleton, Table, notification } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import EmptyState from "../../components/common/EmptyState";
-import { createSchedule, getRoutes, getAdminSchedules, type RouteItem, type ScheduleItem } from "../../services/bookingService";
+import { createSchedule, getRoutes, getBusesByRoute, getAdminSchedules, type BusItem, type RouteItem, type ScheduleItem } from "../../services/bookingService";
 import { errorMessage, formatMoney, formatTime } from "../../utils/format";
 import { useIsMobile } from "../../hooks/useMediaQuery";
 import { todayISO } from "../../utils/dates";
@@ -10,6 +10,8 @@ import { todayISO } from "../../utils/dates";
 const AdminSchedules = () => {
   const [schedules, setSchedules] = useState<ScheduleItem[] | null>(null);
   const [routes, setRoutes] = useState<RouteItem[]>([]);
+  const [buses, setBuses] = useState<BusItem[]>([]);
+  const [busesLoading, setBusesLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const isMobile = useIsMobile();
@@ -20,6 +22,7 @@ const AdminSchedules = () => {
   const [busId, setBusId] = useState<number | null>(null);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  const [duration, setDuration] = useState(120);
   const [price, setPrice] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -39,6 +42,22 @@ const AdminSchedules = () => {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!routeId) { setBuses([]); setBusId(null); return; }
+    let current = true;
+    setBusesLoading(true);
+    setBuses([]);
+    setBusId(null);
+    void getBusesByRoute(routeId).then((response) => {
+      if (current) setBuses(response.data.data);
+    }).catch(() => {
+      if (current) setBuses([]);
+    }).finally(() => {
+      if (current) setBusesLoading(false);
+    });
+    return () => { current = false; };
+  }, [routeId]);
+
   const routeName = (id: number) => {
     const r = routes.find((x) => x.routeId === id);
     return r ? `${r.source} → ${r.destination}` : `Route ${id}`;
@@ -52,10 +71,10 @@ const AdminSchedules = () => {
     setSaving(true);
     setFormError(null);
     try {
-      await createSchedule({ routeId, busId, travelDate: date, departureTime: time.length === 5 ? `${time}:00` : time, price });
+      await createSchedule({ routeId, busId, travelDate: date, departureTime: time.length === 5 ? `${time}:00` : time, journeyDurationMinutes: duration, price });
       notification.success({ title: "Schedule created" });
       setOpen(false);
-      setRouteId(undefined); setBusId(null); setDate(""); setTime(""); setPrice(null);
+      setRouteId(undefined); setBusId(null); setDate(""); setTime(""); setDuration(120); setPrice(null);
       await load();
     } catch (err) {
       setFormError(await errorMessage(err, "Could not create the schedule"));
@@ -70,6 +89,7 @@ const AdminSchedules = () => {
     { title: "Bus", dataIndex: "busId" },
     { title: "Date", dataIndex: "travelDate", sorter: (a, b) => a.travelDate.localeCompare(b.travelDate) },
     { title: "Departure", render: (_, s) => formatTime(s.departureTime) },
+    { title: "Journey", render: (_, s) => `${Math.floor(s.journeyDurationMinutes / 60)}h ${s.journeyDurationMinutes % 60}m` },
     { title: "Fare", render: (_, s) => ((s.price ?? 0) > 0 ? formatMoney(s.price) : <span className="sb-tag sb-tag--warn">Fare not set</span>) },
   ];
 
@@ -89,7 +109,7 @@ const AdminSchedules = () => {
             {schedules.slice((page - 1) * size, page * size).map((s) => (
               <div key={s.scheduleId} className="sb-card sb-pcard">
                 <div className="sb-pcard__top"><span>{routeName(s.routeId)}</span><span>{(s.price ?? 0) > 0 ? formatMoney(s.price) : "Fare not set"}</span></div>
-                <div className="sb-pcard__line">{s.travelDate} · {formatTime(s.departureTime)} · Bus {s.busId} · #{s.scheduleId}</div>
+                <div className="sb-pcard__line">{s.travelDate} · {formatTime(s.departureTime)} · {Math.floor(s.journeyDurationMinutes / 60)}h {s.journeyDurationMinutes % 60}m · Bus {s.busId} · #{s.scheduleId}</div>
               </div>
             ))}
           </div>
@@ -112,12 +132,20 @@ const AdminSchedules = () => {
             <Select id="sch-route" value={routeId} onChange={setRouteId} placeholder="Choose a route" options={routes.map((r) => ({ value: r.routeId, label: `${r.source} → ${r.destination}` }))} />
           </div>
           <div className="sb-field">
-            <label htmlFor="sch-bus">Bus ID</label>
-            <InputNumber id="sch-bus" min={1} style={{ width: "100%" }} value={busId} onChange={setBusId} />
+            <label htmlFor="sch-bus">Bus</label>
+            <Select id="sch-bus" value={busId ?? undefined} onChange={setBusId} loading={busesLoading} disabled={!routeId || busesLoading}
+              placeholder={routeId ? "Choose a bus for this route" : "Choose a route first"}
+              options={buses.map((bus) => ({ value: bus.busId, label: `Bus #${bus.busId} · ${bus.totalSeats} seats` }))} />
+            {routeId && !busesLoading && buses.length === 0 && <span className="sb-muted">No buses are assigned to this route.</span>}
           </div>
           <div className="sb-form-grid sb-form-grid--2">
             <div className="sb-field"><label htmlFor="sch-date">Travel date</label><input id="sch-date" type="date" min={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} /></div>
             <div className="sb-field"><label htmlFor="sch-time">Departure time</label><input id="sch-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></div>
+          </div>
+          <div className="sb-field">
+            <label htmlFor="sch-duration">Journey duration (minutes)</label>
+            <InputNumber id="sch-duration" min={15} max={1440} step={15} precision={0} style={{ width: "100%" }} value={duration} onChange={(value) => setDuration(value ?? 120)} />
+            <span className="sb-muted">SeatSwift adds a 30-minute turnaround before this bus can depart again.</span>
           </div>
           <div className="sb-field">
             <label htmlFor="sch-price">Fare per seat (LKR)</label>

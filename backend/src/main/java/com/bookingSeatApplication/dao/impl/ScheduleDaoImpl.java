@@ -19,7 +19,7 @@ public class ScheduleDaoImpl implements ScheduleDao {
     private JdbcTemplate jdbcTemplate;
 
     private static final String INSERT_SCHEDULE =
-            "INSERT INTO schedules(route_id, bus_id, travel_date, departure_time, price) VALUES (?,?,?,?,?)";
+            "INSERT INTO schedules(route_id, bus_id, travel_date, departure_time, journey_duration_minutes, price) VALUES (?,?,?,?,?,?)";
 
     private static final String GET_ALL_SCHEDULES =
             "SELECT * FROM schedules ORDER BY schedule_id DESC";
@@ -34,6 +34,7 @@ public class ScheduleDaoImpl implements ScheduleDao {
         schedule.setBusId(rs.getInt("bus_id"));
         schedule.setTravelDate(rs.getDate("travel_date").toLocalDate());
         schedule.setDepartureTime(rs.getTime("departure_time").toLocalTime());
+        schedule.setJourneyDurationMinutes(rs.getInt("journey_duration_minutes"));
         schedule.setPrice(rs.getBigDecimal("price"));
         return schedule;
     };
@@ -46,6 +47,7 @@ public class ScheduleDaoImpl implements ScheduleDao {
                 schedule.getBusId(),
                 schedule.getTravelDate(),
                 schedule.getDepartureTime(),
+                schedule.getJourneyDurationMinutes(),
                 schedule.getPrice()
         );
     }

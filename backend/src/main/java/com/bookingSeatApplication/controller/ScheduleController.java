@@ -2,6 +2,7 @@ package com.bookingSeatApplication.controller;
 
 import com.bookingSeatApplication.dto.ResponseDto;
 import com.bookingSeatApplication.dto.ScheduleRequestDto;
+import com.bookingSeatApplication.exception.ConflictException;
 import com.bookingSeatApplication.service.ScheduleService;
 import com.bookingSeatApplication.util.ResponseCodes;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +46,12 @@ public class ScheduleController {
 
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
 
+        }
+        catch (ConflictException e){
+            response.setStatus("FAILED");
+            response.setReturnCode(ResponseCodes.ERROR);
+            response.setDescription(e.getMessage());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
         }
         catch (Exception e){
 
