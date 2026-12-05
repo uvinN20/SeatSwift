@@ -166,10 +166,13 @@ const buildCabin = (seatCount: number, position: ViewPosition) => {
 const SeatViewPreview = ({ seat, layout, onClose }: Props) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const [webglError, setWebglError] = useState(false);
+  const [modalReady, setModalReady] = useState(false);
   const position = useMemo(() => seat ? locateSeat(seat, layout) : null, [seat, layout]);
 
   useEffect(() => {
-    if (!seat || !position || !hostRef.current) return;
+    // Ant Design mounts Modal children after its opening transition. Waiting for
+    // afterOpenChange prevents this effect from exiting before the canvas host exists.
+    if (!seat || !position || !modalReady || !hostRef.current) return;
     setWebglError(false);
     const host = hostRef.current;
     let renderer: THREE.WebGLRenderer;
@@ -214,6 +217,9 @@ const SeatViewPreview = ({ seat, layout, onClose }: Props) => {
     const observer = new ResizeObserver(resize);
     observer.observe(host);
     resize();
+    // Draw a first frame immediately; the animation loop then handles damping
+    // and any user interaction.
+    renderer.render(scene, camera);
     renderer.setAnimationLoop(() => {
       controls.update();
       renderer.render(scene, camera);
@@ -233,7 +239,7 @@ const SeatViewPreview = ({ seat, layout, onClose }: Props) => {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [seat, position, layout]);
+  }, [seat, position, layout, modalReady]);
 
   if (!seat || !position) return null;
 
@@ -247,6 +253,7 @@ const SeatViewPreview = ({ seat, layout, onClose }: Props) => {
       width={900}
       className="sb-seat-view-modal"
       destroyOnHidden
+      afterOpenChange={(open) => setModalReady(open)}
     >
       <div className="sb-seat-view">
         <div className="sb-seat-view__meta">
