@@ -1,9 +1,10 @@
 import { m, useReducedMotion } from "motion/react";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Button } from "antd";
 import type { SeatItem } from "../../services/bookingService";
 import { buildSeatLayout } from "./seatLayout";
-import SeatViewPreview from "./SeatViewPreview";
+
+const SeatViewPreview = lazy(() => import("./SeatViewPreview"));
 
 interface Props {
   seats: SeatItem[];
@@ -47,6 +48,19 @@ const SeatMap = ({ seats, selectedIds, maxSeats, onToggle, onLimit, readOnly = f
   return (
     <div className="sb-seatpanel sb-card">{!readOnly && <p className="sr-only" role="status">{selectedIds.length} of {maxSeats} seats selected</p>}
       <SeatLegend readOnly={readOnly} />
+
+      {!readOnly && selectedSeats.length > 0 && (
+        <div className="sb-seat-preview-list" aria-label="Preview selected seats">
+          <span className="sb-seat-preview-list__label">Preview the view from your selected seat</span>
+          <div className="sb-row">
+            {selectedSeats.map((seat) => (
+              <Button key={seat.seatId} onClick={() => setPreviewSeat(seat)} aria-label={`Preview view from seat ${seat.seatNumber}`}>
+                3D view · Seat {seat.seatNumber}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="sb-bus-shell" role="group" aria-label="Bus seat map">
         <div className="sb-bus-shell__front">
@@ -107,24 +121,11 @@ const SeatMap = ({ seats, selectedIds, maxSeats, onToggle, onLimit, readOnly = f
         <div className="sb-bus-shell__rear">Rear</div>
       </div>
 
-      {!readOnly && selectedSeats.length > 0 && (
-        <div className="sb-seat-preview-list" aria-label="Preview selected seats">
-          <span className="sb-seat-preview-list__label">See the view from your seat</span>
-          <div className="sb-row">
-            {selectedSeats.map((seat) => (
-              <Button key={seat.seatId} onClick={() => setPreviewSeat(seat)} aria-label={`Preview view from seat ${seat.seatNumber}`}>
-                View from {seat.seatNumber}
-              </Button>
-            ))}
-          </div>
-        </div>
+      {previewSeat && (
+        <Suspense fallback={<p className="sb-muted" role="status">Loading the interactive 3D coach…</p>}>
+          <SeatViewPreview seat={previewSeat} layout={layout} onClose={() => setPreviewSeat(null)} />
+        </Suspense>
       )}
-
-      <SeatViewPreview
-        seat={previewSeat}
-        layout={layout}
-        onClose={() => setPreviewSeat(null)}
-      />
 
       {!layout.inferred && (
         <p className="sb-muted" style={{ fontSize: "0.82rem", textAlign: "center" }}>

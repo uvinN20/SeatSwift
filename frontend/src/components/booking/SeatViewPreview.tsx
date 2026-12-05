@@ -1,4 +1,7 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Tag } from "antd";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { SeatItem } from "../../services/bookingService";
 import type { SeatLayout } from "./seatLayout";
 
@@ -8,135 +11,258 @@ interface Props {
   onClose: () => void;
 }
 
-type Side = "left" | "right";
+type ViewPosition = { row: number; col: number; side: "left" | "right"; window: boolean };
 
-const seatSide = (seat: SeatItem, layout: SeatLayout): { side: Side; window: boolean; row: number } => {
+const locateSeat = (seat: SeatItem, layout: SeatLayout): ViewPosition => {
   const row = layout.rows.findIndex((cells) => cells.some((item) => item?.seatId === seat.seatId));
-  const col = layout.rows[row]?.findIndex((item) => item?.seatId === seat.seatId) ?? 0;
+  const col = Math.max(0, layout.rows[row]?.findIndex((item) => item?.seatId === seat.seatId) ?? 0);
   const aisle = layout.aisleAfter ?? Math.floor(layout.cols / 2);
-  const side: Side = col < aisle ? "left" : "right";
-  const window = col === 0 || col === layout.cols - 1;
-  return { side, window, row: Math.max(row, 0) };
+  return { row: Math.max(row, 0), col, side: col < aisle ? "left" : "right", window: col === 0 || col === layout.cols - 1 };
 };
 
-const SeatCabinIllustration = ({ seatNumber, side, window, row }: { seatNumber: string; side: Side; window: boolean; row: number }) => {
-  const leftSelected = side === "left";
-  const depth = Math.min(row / 8, 1);
-  const sideLabel = window ? `${side} window` : `${side} aisle`;
+const makeMaterial = (color: number, roughness = 0.82, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness, ...extra });
 
-  return (
-    <svg className="sb-seat-view__scene" viewBox="0 0 900 500" role="img" aria-label={`Illustration of the view from seat ${seatNumber}, ${sideLabel}`}>
-      <defs>
-        <linearGradient id="cabin-sky" x2="0" y2="1"><stop stopColor="#93d8e5"/><stop offset="1" stopColor="#d9f0eb"/></linearGradient>
-        <linearGradient id="cabin-ceiling" x2="0" y2="1"><stop stopColor="#f8f7f0"/><stop offset="1" stopColor="#d8e0dd"/></linearGradient>
-        <linearGradient id="cabin-floor" x2="0" y2="1"><stop stopColor="#bdcbd0"/><stop offset="1" stopColor="#536a70"/></linearGradient>
-        <linearGradient id="cabin-seat" x2="0" y2="1"><stop stopColor="#438f8d"/><stop offset="1" stopColor="#155b61"/></linearGradient>
-        <linearGradient id="cabin-seat-selected" x2="0" y2="1"><stop stopColor="#67b8a8"/><stop offset="1" stopColor="#207b76"/></linearGradient>
-        <linearGradient id="cabin-window-glow" x2="0" y2="1"><stop stopColor="#f9d991" stopOpacity=".2"/><stop offset="1" stopColor="#ffefbd" stopOpacity=".75"/></linearGradient>
-        <clipPath id="window-left"><path d="M66 133 297 163 297 270 66 300Z"/></clipPath>
-        <clipPath id="window-right"><path d="M603 163 834 133 834 300 603 270Z"/></clipPath>
-        <filter id="cabin-shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="9" stdDeviation="8" floodColor="#173b3f" floodOpacity=".18"/></filter>
-      </defs>
-      <rect width="900" height="500" rx="24" fill="#dbe4df"/>
-      <path d="M0 0H900V165L450 218 0 165Z" fill="url(#cabin-ceiling)"/>
-      <path d="M0 0 450 35 450 215 0 165Z" fill="#e5e9e4"/>
-      <path d="M900 0 450 35 450 215 900 165Z" fill="#d9e1dd"/>
-      <path d="M0 500V165L450 215 900 165V500Z" fill="url(#cabin-floor)"/>
-      <path d="M450 215 509 500H391Z" fill="#d7ded8" opacity=".72"/>
-      <path d="M450 219 412 500M450 219 488 500M450 240 270 500M450 240 630 500" stroke="#eff3e8" strokeOpacity=".34" strokeWidth="3"/>
-      <path d="M370 42Q450 14 530 42L516 111Q450 93 384 111Z" fill="#243c43"/>
-      <path d="M381 49Q450 28 519 49L509 100Q450 84 391 100Z" fill="url(#cabin-sky)"/>
-      <path d="M382 82Q425 66 455 85T519 81V101Q450 84 391 100Z" fill="#89ad91"/>
-      <path d="M381 49Q450 28 519 49" fill="none" stroke="#fff" strokeOpacity=".8" strokeWidth="5"/>
+const buildCabin = (seatCount: number, position: ViewPosition) => {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#b9d7d8");
+  scene.fog = new THREE.Fog("#d7e1db", 15, 36);
 
-      <g clipPath="url(#window-left)">
-        <rect x="60" y="125" width="244" height="182" fill="url(#cabin-sky)"/>
-        <circle cx="113" cy="171" r="25" fill="#fff2c9"/>
-        <path d="M55 252 127 194 179 240 227 202 309 268V315H55Z" fill="#86b592"/>
-        <path d="M55 275 131 228 177 260 230 228 309 279V315H55Z" fill="#518c75"/>
-        <path d="M60 125H305V307H60Z" fill="url(#cabin-window-glow)"/>
-      </g>
-      <path d="M66 133 297 163 297 270 66 300Z" fill="none" stroke={leftSelected ? "#57b9ad" : "#536d70"} strokeWidth={leftSelected ? 11 : 7}/>
-      <g clipPath="url(#window-right)">
-        <rect x="598" y="125" width="244" height="182" fill="url(#cabin-sky)"/>
-        <circle cx="783" cy="171" r="25" fill="#fff2c9"/>
-        <path d="M591 252 663 194 715 240 763 202 845 268V315H591Z" fill="#86b592"/>
-        <path d="M591 275 667 228 713 260 766 228 845 279V315H591Z" fill="#518c75"/>
-        <path d="M598 125H845V307H598Z" fill="url(#cabin-window-glow)"/>
-      </g>
-      <path d="M603 163 834 133 834 300 603 270Z" fill="none" stroke={!leftSelected ? "#57b9ad" : "#536d70"} strokeWidth={!leftSelected ? 11 : 7}/>
+  const materials = {
+    floor: makeMaterial(0x52666b),
+    floorLine: makeMaterial(0x75878a),
+    ceiling: makeMaterial(0xf2f0e7),
+    wall: makeMaterial(0xdfe3d9),
+    lowerWall: makeMaterial(0xadbcb5),
+    frame: makeMaterial(0x334a50, 0.48),
+    window: makeMaterial(0x9dd6e0, 0.2, { transparent: true, opacity: 0.72, metalness: 0.08 }),
+    seat: makeMaterial(0x176b70, 0.58),
+    seatLight: makeMaterial(0x29918b, 0.58),
+    seatTrim: makeMaterial(0x70bbb0, 0.55),
+    aisle: makeMaterial(0x9daaa1),
+    dashboard: makeMaterial(0x293b40, 0.46),
+    highlight: makeMaterial(0x58e2c0, 0.32, { emissive: 0x123a31, emissiveIntensity: 0.35 }),
+    scenerySky: makeMaterial(0x9ad8e1, 0.9, { side: THREE.DoubleSide }),
+    sceneryHill: makeMaterial(0x8baa7e, 0.9, { side: THREE.DoubleSide }),
+    sceneryHillFar: makeMaterial(0x678b78, 0.9, { side: THREE.DoubleSide }),
+  };
 
-      <path d="M31 159 65 164V302L31 324Z" fill="#a7b8b5"/>
-      <path d="M834 164 869 159V324L834 302Z" fill="#a7b8b5"/>
-      <path d="M76 116Q170 105 269 126M631 126Q730 105 824 116" fill="none" stroke="#f7f7f0" strokeWidth="14" strokeLinecap="round"/>
-      <path d="M80 120 80 131M170 117 170 145M260 125 260 155M640 125 640 155M730 117 730 145M820 120 820 131" stroke="#96aaa5" strokeWidth="4"/>
-      <circle cx="450" cy="137" r="9" fill="#fff8d8"/>
-      <circle cx="450" cy="137" r="19" fill="#fff8d8" opacity=".18"/>
+  scene.add(new THREE.HemisphereLight(0xe8f4ee, 0x516064, 2.1));
+  const sun = new THREE.DirectionalLight(0xffefcf, 2.5);
+  sun.position.set(-3, 7, -5);
+  scene.add(sun);
+  const aisleLight = new THREE.PointLight(0xe0fff1, 14, 22, 2);
+  aisleLight.position.set(0, 2.25, -2);
+  scene.add(aisleLight);
 
-      {[0, 1, 2].map((i) => {
-        const y = 210 + i * 64;
-        const spread = 1 + i * 0.32;
-        const w = 46 * spread;
-        const h = 48 * spread;
-        const xLeft = 230 - i * 61;
-        const xRight = 624 + i * 15;
-        return (
-          <g key={i} opacity={0.82 - i * 0.08}>
-            <path d={`M${xLeft} ${y + h} L${xLeft - w * .12} ${y + h * .4} Q${xLeft} ${y} ${xLeft + w} ${y + h * .35} L${xLeft + w * 1.1} ${y + h}Z`} fill="url(#cabin-seat)" stroke="#d9e8df" strokeWidth="3"/>
-            <path d={`M${xRight} ${y + h} L${xRight - w * .1} ${y + h * .4} Q${xRight} ${y} ${xRight + w} ${y + h * .35} L${xRight + w * 1.1} ${y + h}Z`} fill="url(#cabin-seat)" stroke="#d9e8df" strokeWidth="3"/>
-            <path d={`M${xLeft + w * .14} ${y + h * .55}h${w * .77}M${xRight + w * .14} ${y + h * .55}h${w * .77}`} stroke="#a8d1c4" strokeOpacity=".44" strokeWidth="3"/>
-          </g>
-        );
-      })}
+  const addBox = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
 
-      <g filter="url(#cabin-shadow)">
-        {leftSelected ? (
-          <>
-            <path d="M0 359Q44 319 104 334L165 500H0Z" fill="url(#cabin-seat-selected)"/>
-            <path d="M0 357Q50 325 102 342" fill="none" stroke="#a8e0d0" strokeWidth="8"/>
-            <path d="M145 391Q207 379 261 414L283 500H170Z" fill="#e6eeea" opacity=".9"/>
-          </>
-        ) : (
-          <>
-            <path d="M900 359Q856 319 796 334L735 500H900Z" fill="url(#cabin-seat-selected)"/>
-            <path d="M900 357Q850 325 798 342" fill="none" stroke="#a8e0d0" strokeWidth="8"/>
-            <path d="M755 391Q693 379 639 414L617 500H730Z" fill="#e6eeea" opacity=".9"/>
-          </>
-        )}
-        <path d="M384 475Q450 453 516 475L530 500H370Z" fill="#193f46" opacity=".7"/>
-      </g>
+  // Coach shell, floor and center aisle.
+  addBox(3.25, 0.12, 23, materials.floor, 0, 0, 0.4);
+  addBox(0.9, 0.018, 22.2, materials.aisle, 0, 0.068, 0.4);
+  addBox(3.25, 0.12, 23, materials.ceiling, 0, 2.7, 0.4);
+  addBox(0.1, 1.3, 22.4, materials.lowerWall, -1.58, 0.71, 0.4);
+  addBox(0.1, 1.3, 22.4, materials.lowerWall, 1.58, 0.71, 0.4);
+  addBox(0.12, 2.6, 0.16, materials.wall, -1.58, 1.32, -10.9);
+  addBox(0.12, 2.6, 0.16, materials.wall, 1.58, 1.32, -10.9);
+  addBox(3.12, 0.1, 0.2, materials.frame, 0, 2.25, -10.8);
+  addBox(3.12, 0.1, 0.2, materials.frame, 0, 0.82, -10.8);
 
-      <rect x="26" y="26" width="176" height="36" rx="18" fill="#102c33" fillOpacity=".82"/>
-      <circle cx="47" cy="44" r="5" fill="#7be0c1"/>
-      <text x="61" y="49" fill="#fff" fontFamily="system-ui, sans-serif" fontSize="14" fontWeight="650">SEAT {seatNumber.toUpperCase()} · {sideLabel.toUpperCase()}</text>
-      <path d="M0 0H900V500H0Z" fill="#173c40" opacity={depth * 0.035} pointerEvents="none"/>
-    </svg>
-  );
+  // Front windscreen and a simple Sri Lankan green roadside view.
+  const windscreen = new THREE.Mesh(new THREE.PlaneGeometry(2.92, 1.28), materials.window);
+  windscreen.position.set(0, 1.52, -10.72);
+  scene.add(windscreen);
+  addBox(2.95, 0.35, 0.48, materials.dashboard, 0, 0.86, -10.28);
+  addBox(0.78, 0.13, 0.45, materials.dashboard, 0, 1.08, -10.12);
+  const frontLandscape = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.62), materials.sceneryHill);
+  frontLandscape.position.set(0, 1.25, -10.68);
+  scene.add(frontLandscape);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.1), makeMaterial(0x717d77, 0.9, { side: THREE.DoubleSide }));
+  road.position.set(0, 0.92, -10.66);
+  scene.add(road);
+
+  const sideSign = (side: "left" | "right") => side === "left" ? -1 : 1;
+  // Panoramic windows with layered hills behind them; every window is true scene geometry.
+  for (const side of ["left", "right"] as const) {
+    const sign = sideSign(side);
+    const rotation = sign < 0 ? -Math.PI / 2 : Math.PI / 2;
+    for (let z = -8.4; z <= 8.5; z += 2.65) {
+      addBox(0.12, 0.12, 2.35, materials.frame, sign * 1.58, 2.28, z);
+      addBox(0.12, 0.1, 2.35, materials.frame, sign * 1.58, 1.28, z);
+
+      const sky = new THREE.Mesh(new THREE.PlaneGeometry(2.22, 0.88), materials.scenerySky);
+      sky.position.set(sign * 1.465, 1.78, z);
+      sky.rotation.y = rotation;
+      scene.add(sky);
+      const farHill = new THREE.Mesh(new THREE.PlaneGeometry(2.12, 0.3), materials.sceneryHillFar);
+      farHill.position.set(sign * 1.455, 1.46, z - 0.1);
+      farHill.rotation.y = rotation;
+      scene.add(farHill);
+      const nearHill = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.23), materials.sceneryHill);
+      nearHill.position.set(sign * 1.445, 1.34, z + 0.16);
+      nearHill.rotation.y = rotation;
+      scene.add(nearHill);
+      const glass = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.22, 0.88),
+        new THREE.MeshStandardMaterial({ color: 0xa4dce5, roughness: 0.14, metalness: 0.08, transparent: true, opacity: 0.2, side: THREE.DoubleSide }),
+      );
+      glass.position.set(sign * 1.43, 1.78, z);
+      glass.rotation.y = rotation;
+      scene.add(glass);
+      addBox(0.08, 0.98, 0.1, materials.frame, sign * 1.52, 1.78, z - 1.13);
+      addBox(0.08, 0.98, 0.1, materials.frame, sign * 1.52, 1.78, z + 1.13);
+    }
+  }
+
+  const seatRows = Math.max(4, Math.min(12, Math.ceil(seatCount / 4)));
+  const firstSeatZ = -8.15;
+  const rowSpacing = Math.min(1.55, 17 / Math.max(1, seatRows - 1));
+  const rowZ = (row: number) => firstSeatZ + Math.min(row, seatRows - 1) * rowSpacing;
+  const seatCenters = [-1.12, -0.58, 0.58, 1.12];
+  const makeSeat = (x: number, z: number, selected = false) => {
+    const upholstery = selected ? materials.highlight : materials.seat;
+    addBox(0.42, 0.16, 0.47, upholstery, x, 0.56, z - 0.08);
+    addBox(0.42, 0.78, 0.18, selected ? materials.seatLight : materials.seat, x, 1.0, z + 0.14);
+    addBox(0.31, 0.17, 0.16, materials.seatLight, x, 1.48, z + 0.15);
+    addBox(0.05, 0.08, 0.52, materials.frame, x + (x < 0 ? 0.24 : -0.24), 0.62, z - 0.07);
+    addBox(0.055, 0.05, 0.42, materials.seatTrim, x + (x < 0 ? 0.24 : -0.24), 0.83, z - 0.05);
+  };
+
+  for (let row = 0; row < seatRows; row++) {
+    const z = rowZ(row);
+    seatCenters.forEach((x, col) => makeSeat(x, z, row === position.row && col === position.col));
+    // Low profile overhead racks and warm cabin lighting repeat with the seat rows.
+    addBox(0.22, 0.2, 1.2, materials.wall, -1.35, 2.4, z - 0.1);
+    addBox(0.22, 0.2, 1.2, materials.wall, 1.35, 2.4, z - 0.1);
+    addBox(0.1, 0.035, 1.5, materials.highlight, 0, 2.54, z - 0.12);
+  }
+
+  // The selected camera sits at the selected coach seat's inferred row and side.
+  const cameraX = seatCenters[position.col] ?? (position.side === "left" ? -0.58 : 0.58);
+  const cameraZ = rowZ(position.row) - 0.28;
+  const camera = new THREE.PerspectiveCamera(66, 1, 0.08, 100);
+  camera.position.set(cameraX, 1.24, cameraZ);
+  const lookX = position.window ? sideSign(position.side) * 0.35 : cameraX * 0.2;
+  const target = new THREE.Vector3(lookX, 1.3, -10.4);
+  camera.lookAt(target);
+
+  // A small seat marker makes the selected row/side easy to locate in the 3D coach.
+  const markerGeometry = new THREE.TorusGeometry(0.31, 0.035, 10, 36);
+  const marker = new THREE.Mesh(markerGeometry, materials.highlight);
+  marker.rotation.x = -Math.PI / 2;
+  marker.position.set(cameraX, 0.23, rowZ(position.row));
+  scene.add(marker);
+
+  return { scene, camera, materials };
 };
 
 const SeatViewPreview = ({ seat, layout, onClose }: Props) => {
-  if (!seat) return null;
-  const position = seatSide(seat, layout);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [webglError, setWebglError] = useState(false);
+  const position = useMemo(() => seat ? locateSeat(seat, layout) : null, [seat, layout]);
+
+  useEffect(() => {
+    if (!seat || !position || !hostRef.current) return;
+    setWebglError(false);
+    const host = hostRef.current;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
+    } catch {
+      setWebglError(true);
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.domElement.setAttribute("role", "img");
+    renderer.domElement.setAttribute("aria-label", `Interactive 3D bus interior from seat ${seat.seatNumber}`);
+    renderer.domElement.setAttribute("data-testid", "seat-view-canvas");
+    renderer.domElement.tabIndex = 0;
+    host.replaceChildren(renderer.domElement);
+
+    const { scene, camera } = buildCabin(layout.rows.length * layout.cols, position);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(position.window ? (position.side === "left" ? -0.35 : 0.35) : 0, 1.3, -10.4);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.enablePan = false;
+    controls.minDistance = 5.2;
+    controls.maxDistance = 12.5;
+    controls.minPolarAngle = 0.72;
+    controls.maxPolarAngle = 1.47;
+    controls.update();
+
+    const resize = () => {
+      const width = Math.max(1, host.clientWidth);
+      const height = Math.max(1, host.clientHeight);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+    resize();
+    renderer.setAnimationLoop(() => {
+      controls.update();
+      renderer.render(scene, camera);
+    });
+
+    return () => {
+      observer.disconnect();
+      renderer.setAnimationLoop(null);
+      controls.dispose();
+      scene.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry.dispose();
+          const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
+          meshMaterials.forEach((material) => material.dispose());
+        }
+      });
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+  }, [seat, position, layout]);
+
+  if (!seat || !position) return null;
 
   return (
     <Modal
       open
       onCancel={onClose}
-      title={`View from seat ${seat.seatNumber}`}
+      title={`3D seat view · ${seat.seatNumber}`}
       footer={null}
       centered
-      width={820}
+      width={900}
       className="sb-seat-view-modal"
       destroyOnHidden
     >
       <div className="sb-seat-view">
         <div className="sb-seat-view__meta">
           <Tag color="cyan">{position.window ? "Window seat" : "Aisle seat"}</Tag>
-          <span className="sb-muted">Seat {seat.seatNumber} · {position.side} side of the coach</span>
+          <span className="sb-muted">Row {position.row + 1} · Seat {seat.seatNumber} · {position.side} side</span>
+          <span className="sb-seat-view__drag">Drag to look around · scroll to zoom</span>
         </div>
-        <SeatCabinIllustration seatNumber={seat.seatNumber} side={position.side} window={position.window} row={position.row} />
+        {webglError ? (
+          <div className="sb-seat-view__unsupported" role="status">
+            This browser could not start WebGL for the 3D view. Try enabling hardware acceleration or use a modern browser.
+          </div>
+        ) : (
+          <div ref={hostRef} className="sb-seat-view__viewport" />
+        )}
         <p className="sb-seat-view__note">
-          Illustrative cabin view. The operator has not supplied a verified 3D layout for this bus. This preview does not reserve the seat.
+          Interactive 3D coach preview from the selected seat. The bus layout is estimated from the available seat labels; ask the operator to verify it before travel. Viewing this scene does not reserve the seat.
         </p>
       </div>
     </Modal>

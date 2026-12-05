@@ -199,13 +199,18 @@
 .sb-seat-view { display: grid; gap: 12px; }
 .sb-seat-view__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .sb-seat-view__meta .ant-tag { margin-inline-end: 0; border-radius: 999px; padding: 3px 10px; }
-.sb-seat-view__scene { display: block; width: 100%; height: auto; border-radius: 18px; background: #dbe4df; box-shadow: 0 16px 36px #15343b20; }
+.sb-seat-view__viewport { width: 100%; height: min(62vh, 520px); min-height: 320px; overflow: hidden; border-radius: 18px; background: linear-gradient(#badce1,#ecdfbd); box-shadow: 0 16px 36px #15343b20; cursor: grab; touch-action: none; }
+.sb-seat-view__viewport:active { cursor: grabbing; }
+.sb-seat-view__viewport canvas { display: block; width: 100%; height: 100%; outline: none; }
+.sb-seat-view__drag { margin-left: auto; color: var(--text-2); font-size: .78rem; }
+.sb-seat-view__unsupported { min-height: 280px; display: grid; place-items: center; padding: 28px; border-radius: 18px; background: var(--bg); color: var(--text-2); text-align: center; }
 .sb-seat-view__note { color: var(--text-2); font-size: .82rem; line-height: 1.55; margin: 0; }
 @media(max-width:600px) {
   .sb-seat-view-modal { max-width: calc(100vw - 24px); margin-inline: auto; }
   .sb-seat-view-modal .ant-modal-content { padding: 18px 14px; }
-  .sb-seat-view__scene { border-radius: 12px; }
+  .sb-seat-view__viewport { height: min(56vh, 410px); min-height: 250px; border-radius: 12px; }
   .sb-seat-view__meta .sb-muted { font-size: .78rem; }
+  .sb-seat-view__drag { width: 100%; margin-left: 0; }
 }
 
 /* ===== Summary (desktop aside + mobile sticky bar) ===== */
