@@ -1,7 +1,9 @@
 import { m, useReducedMotion } from "motion/react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Button } from "antd";
 import type { SeatItem } from "../../services/bookingService";
 import { buildSeatLayout } from "./seatLayout";
+import SeatViewPreview from "./SeatViewPreview";
 
 interface Props {
   seats: SeatItem[];
@@ -29,6 +31,8 @@ const SeatLegend = ({ readOnly }: { readOnly: boolean }) => (
 const SeatMap = ({ seats, selectedIds, maxSeats, onToggle, onLimit, readOnly = false }: Props) => {
   const reduced = useReducedMotion();
   const layout = useMemo(() => buildSeatLayout(seats), [seats]);
+  const [previewSeat, setPreviewSeat] = useState<SeatItem | null>(null);
+  const selectedSeats = seats.filter((seat) => selectedIds.includes(seat.seatId) && !seat.booked);
 
   // columns: seat, seat, [aisle], seat, seat ...
   const template = useMemo(() => {
@@ -102,6 +106,25 @@ const SeatMap = ({ seats, selectedIds, maxSeats, onToggle, onLimit, readOnly = f
 
         <div className="sb-bus-shell__rear">Rear</div>
       </div>
+
+      {!readOnly && selectedSeats.length > 0 && (
+        <div className="sb-seat-preview-list" aria-label="Preview selected seats">
+          <span className="sb-seat-preview-list__label">See the view from your seat</span>
+          <div className="sb-row">
+            {selectedSeats.map((seat) => (
+              <Button key={seat.seatId} onClick={() => setPreviewSeat(seat)} aria-label={`Preview view from seat ${seat.seatNumber}`}>
+                View from {seat.seatNumber}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <SeatViewPreview
+        seat={previewSeat}
+        layout={layout}
+        onClose={() => setPreviewSeat(null)}
+      />
 
       {!layout.inferred && (
         <p className="sb-muted" style={{ fontSize: "0.82rem", textAlign: "center" }}>
